@@ -226,6 +226,7 @@ const CertificateManagement: React.FC = () => {
           </div>
         )}
 
+        {req.bulkIssued && <Button variant="outline" fullWidth onClick={async()=>{try{const {downloadCertificate}=await import('../../utils/bulkCertificatePdf');downloadCertificate(req);}catch{showToast('Unable to generate certificate PDF','error');}}}>Download generated certificate</Button>}
         {req.status === 'uploaded' && req.pdfUrl && (
           <div className="mt-4 pt-4 border-t border-gray-100">
             <div className="flex gap-3">
@@ -250,6 +251,8 @@ const CertificateManagement: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <Button variant="outline" disabled={!requests.some(r=>(r as any).bulkIssued)} onClick={async()=>{try{const {downloadCertificateZip}=await import('../../utils/bulkCertificatePdf');downloadCertificateZip(requests.filter(r=>(r as any).bulkIssued) as any);}catch{showToast('Unable to generate certificate ZIP','error');}}}>Download issued PDFs (ZIP)</Button></div>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Certificate Management</h1>

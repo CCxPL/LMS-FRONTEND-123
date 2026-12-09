@@ -5,7 +5,8 @@ export const createTeacherCourseApi = async (data: {
     description: string;
     category?: string;
     thumbnail?: string;
-    isPublished?: boolean;
+    status?: "DRAFT";
+    modules?: {title:string;lessons:{title:string;type:"video"|"text";duration:string;videoUrl?:string;content?:string;durationSeconds?:number}[]}[];
     level?: string;    // ✅ ADD
     price?: number;    // ✅ ADD
     duration?: string;

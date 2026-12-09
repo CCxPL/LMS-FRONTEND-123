@@ -23,13 +23,7 @@ const CourseFilter: React.FC<CourseFilterProps> = ({
   useEffect(() => {
     const fetchCourses = async () => {
       try {
-        let url = '/courses';
-        if (user?.role === 'teacher') {
-          url = '/courses?teacher=' + user.id;
-        } else if (user?.role === 'student') {
-          url = '/courses?student=' + user.id;
-        }
-        const res = await axiosInstance.get(url);
+        const res = await axiosInstance.get('/events/courses');
         const data = res.data?.data?.courses || [];
         setCourses(
           data.map((c: any) => ({

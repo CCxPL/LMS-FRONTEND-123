@@ -1,5 +1,6 @@
+import { localDateKey } from '../../utils/eventHelpers';
 import React, { useState } from 'react';
-import { Calendar, Video, Clock, BookOpen, Filter } from 'lucide-react';
+import { Calendar, Video, Clock, BookOpen } from 'lucide-react';
 import CalendarView from '../../components/calendar/CalendarView';
 import JoinClassButton from '../../components/calendar/JoinClassButton';
 import CourseFilter from '../../components/calendar/CourseFilter';
@@ -11,24 +12,13 @@ const StudentSchedule: React.FC = () => {
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const { events, loading } = useCalendar();
 
-  const today = new Date().toISOString().split('T')[0];
-  const todaysEvents = events.filter(e => e.date === today);
-  const liveEvents = events.filter(e => isEventLive(e));
-  const upcomingEvents = events.filter(e => isEventUpcoming(e) && !isEventLive(e));
-
-  const getNextWeekEvents = () => {
-    const now = new Date();
-    const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    return events.filter(e => {
-      const eventDate = new Date(e.date);
-      return eventDate > now && eventDate <= nextWeek;
-    }).slice(0, 5);
-  };
-
-  const weekEvents = getNextWeekEvents();
-  const filteredEvents = selectedCourseId
-    ? events.filter(e => e.courseId === selectedCourseId)
-    : events;
+  const filteredEvents = selectedCourseId ? events.filter(e => e.courseId === selectedCourseId) : events;
+  const today = localDateKey();
+  const todaysEvents = filteredEvents.filter(e => e.date === today);
+  const liveEvents = todaysEvents.filter(e => isEventLive(e));
+  const upcomingEvents = todaysEvents.filter(e => isEventUpcoming(e) && !isEventLive(e));
+  const nextWeek = new Date(); nextWeek.setDate(nextWeek.getDate()+7);
+  const weekEvents = filteredEvents.filter(e => e.date > today && e.date <= localDateKey(nextWeek)).slice(0,5);
 
   if (loading) {
     return (
@@ -58,10 +48,6 @@ const StudentSchedule: React.FC = () => {
 
       {/* Filter */}
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 text-sm text-gray-600">
-          <Filter className="w-4 h-4" />
-          <span>Filter by Course:</span>
-        </div>
         <CourseFilter
           selectedCourseId={selectedCourseId}
           onCourseChange={setSelectedCourseId}

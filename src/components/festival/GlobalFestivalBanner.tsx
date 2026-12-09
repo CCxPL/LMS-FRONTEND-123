@@ -30,7 +30,7 @@ const GlobalFestivalBanner: React.FC = () => {
       `}</style>
 
       {/* Floating Banner at Bottom Right */}
-      <div className="fixed top-5 left-150 z-9999 animate-slide-up">
+      <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm z-40 animate-slide-up">
         <div 
           className="relative flex items-center gap-4 p-3 pr-4 rounded-2xl overflow-hidden text-white"
           style={{ 
@@ -53,7 +53,7 @@ const GlobalFestivalBanner: React.FC = () => {
           {/* Text Message */}
           <div className="relative z-10 pr-2">
             <p className="text-white/90 text-[10px] font-bold uppercase tracking-widest leading-none mb-1">
-              CodeSikha Wishes You
+              CourseHive Wishes You
             </p>
             <p className="text-white text-base font-extrabold leading-none">
               Happy {currentFestival.name}!
@@ -62,7 +62,7 @@ const GlobalFestivalBanner: React.FC = () => {
 
           {/* Close Button */}
           <button 
-            onClick={() => setIsVisible(false)}
+            onClick={() => setIsVisible(false)} aria-label="Dismiss festival greeting"
             className="relative z-10 ml-auto p-1.5 bg-white/10 hover:bg-white/30 rounded-full transition-colors"
           >
             <X className="w-4 h-4" />

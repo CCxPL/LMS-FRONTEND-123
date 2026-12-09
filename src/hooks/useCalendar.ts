@@ -1,194 +1,46 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CalendarEvent, EventFormData, RecurringEditType } from '../types/calendar.types';
 import { calendarService } from '../services/calendarService';
 import { useAuth } from './useAuth';
 import { useToast } from '../context/ToastContext';
-
-interface UseCalendarReturn {
-  events: CalendarEvent[];
-  loading: boolean;
-  selectedDate: Date;
-  setSelectedDate: (date: Date) => void;
-  createEvent: (formData: EventFormData) => Promise<boolean>;
-  updateEvent: (eventId: string, formData: Partial<EventFormData>) => Promise<boolean>;
-  deleteEvent: (eventId: string) => Promise<boolean>;
-  refreshEvents: () => Promise<void>;
-  updateRecurringEvent: (
-    eventId: string,
-    updates: Partial<EventFormData>,
-    editType: RecurringEditType
-  ) => Promise<boolean>;
-  deleteRecurringEvent: (
-    eventId: string,
-    editType: RecurringEditType,
-    date?: string
-  ) => Promise<boolean>;
-  isRecurringEvent: (eventId: string) => boolean;
-}
-
-export const useCalendar = (courseId?: string): UseCalendarReturn => {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const { user } = useAuth();
-  const { showToast } = useToast();
-
-  const fetchEvents = useCallback(async (): Promise<void> => {
-    if (!user) {
-      setEvents([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+const message = (error: unknown, fallback: string): string => {
+  const msg = (error as {response?:{data?:{message?:unknown}}})?.response?.data?.message;
+  return typeof msg === 'string' ? msg : fallback;
+};
+export const useCalendar = (courseId?: string) => {
+  const [events,setEvents] = useState<CalendarEvent[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [selectedDate,setSelectedDate] = useState(new Date());
+  const {user}=useAuth();
+  const {showToast}=useToast();
+  const toastRef=useRef(showToast); toastRef.current=showToast;
+  const requestId=useRef(0);
+  const busy=useRef(false);
+  const fetchEvents=useCallback(async ():Promise<boolean>=>{
+    const id=++requestId.current;
+    if(!user?.id){setEvents([]);setLoading(false);return false;}
     try {
-      let fetchedEvents: CalendarEvent[];
-
-      if (user.role === 'student' && user.courseIds?.length) {
-        fetchedEvents = await calendarService.getEventsByStudentCourses(user.courseIds);
-      } else if (user.role === 'teacher') {
-        fetchedEvents = await calendarService.getEventsByTeacher(user.id);
-      } else if (courseId) {
-        fetchedEvents = await calendarService.getEventsByCourse(courseId);
-      } else {
-        fetchedEvents = await calendarService.getAllEvents();
-      }
-
-      setEvents(fetchedEvents || []);
-    } catch (error) {
-      console.error('Error fetching events:', error);
-      setEvents([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id, user?.role, courseId]);
-
-  useEffect(() => {
-    fetchEvents();
-  }, [fetchEvents]);
-
-  const createEvent = useCallback(async (formData: EventFormData): Promise<boolean> => {
-    if (!user) {
-      showToast('User not authenticated', 'error');
-      return false;
-    }
-    try {
-      await calendarService.createEvent(formData);
-      await fetchEvents();
-      showToast(
-        formData.isRecurring
-          ? 'Recurring events created successfully'
-          : 'Event created successfully',
-        'success'
-      );
+      const rows=courseId?await calendarService.getEventsByCourse(courseId):await calendarService.getAllEvents();
+      if(id===requestId.current)setEvents(rows);
       return true;
-    } catch (error) {
-      console.error('Error creating event:', error);
-      showToast('Failed to create event', 'error');
-      return false;
-    }
-  }, [user, showToast, fetchEvents]);
-
-  const updateEvent = useCallback(
-    async (eventId: string, formData: Partial<EventFormData>): Promise<boolean> => {
-      try {
-        const updatedEvent = await calendarService.updateEvent(eventId, formData);
-        setEvents(prev => prev.map(e => e.id === eventId ? updatedEvent : e));
-        showToast('Event updated successfully', 'success');
-        return true;
-      } catch (error) {
-        console.error('Error updating event:', error);
-        showToast('Failed to update event', 'error');
-        return false;
-      }
-    },
-    [showToast]
-  );
-
-  const deleteEvent = useCallback(async (eventId: string): Promise<boolean> => {
-    try {
-      await calendarService.deleteEvent(eventId);
-      setEvents(prev => prev.filter(e => e.id !== eventId));
-      showToast('Event deleted successfully', 'success');
-      return true;
-    } catch (error) {
-      console.error('Error deleting event:', error);
-      showToast('Failed to delete event', 'error');
-      return false;
-    }
-  }, [showToast]);
-
-  const updateRecurringEvent = useCallback(
-    async (
-      eventId: string,
-      updates: Partial<EventFormData>,
-      editType: RecurringEditType
-    ): Promise<boolean> => {
-      try {
-        await calendarService.updateRecurringEvent(eventId, updates, editType);
-        await fetchEvents();
-        showToast(
-          editType === 'THIS_EVENT'
-            ? 'Event updated successfully'
-            : 'Events updated successfully',
-          'success'
-        );
-        return true;
-      } catch (error) {
-        console.error('Error updating recurring event:', error);
-        showToast('Failed to update event', 'error');
-        return false;
-      }
-    },
-    [showToast, fetchEvents]
-  );
-
-  const deleteRecurringEvent = useCallback(
-    async (
-      eventId: string,
-      editType: RecurringEditType,
-      date?: string
-    ): Promise<boolean> => {
-      try {
-        // ✅ date pass karo — agar nahi hai to event ki date use karo
-        const targetDate = date || events.find(e => e.id === eventId)?.date || '';
-        await calendarService.deleteRecurringEvent(eventId, editType, targetDate);
-        await fetchEvents();
-        showToast(
-          editType === 'THIS_EVENT'
-            ? 'Event deleted successfully'
-            : 'Events deleted successfully',
-          'success'
-        );
-        return true;
-      } catch (error) {
-        console.error('Error deleting recurring event:', error);
-        showToast('Failed to delete event', 'error');
-        return false;
-      }
-    },
-    [showToast, fetchEvents, events]
-  );
-
-  const isRecurringEvent = useCallback((eventId: string): boolean => {
-    const event = events.find(e => e.id === eventId);
-    return event?.isRecurring || false;
-  }, [events]);
-
-  const refreshEvents = useCallback(async (): Promise<void> => {
-    await fetchEvents();
-  }, [fetchEvents]);
-
-  return {
-    events,
-    loading,
-    selectedDate,
-    setSelectedDate,
-    createEvent,
-    updateEvent,
-    deleteEvent,
-    refreshEvents,
-    updateRecurringEvent,
-    deleteRecurringEvent,
-    isRecurringEvent,
+    }catch(error){if(id===requestId.current)toastRef.current(message(error,'Could not load schedule.'),'error');return false;}
+    finally{if(id===requestId.current)setLoading(false);}
+  },[user?.id,user?.role,courseId]);
+  useEffect(()=>{setEvents([]);setLoading(true);void fetchEvents();return()=>{requestId.current++;};},[fetchEvents]);
+  const mutate=useCallback(async (action:()=>Promise<unknown>,success:string):Promise<boolean>=>{
+    if(busy.current)return false;
+    busy.current=true;
+    try{await action();const refreshed=await fetchEvents();toastRef.current(refreshed?success:success+' — refresh the schedule to see changes.',refreshed?'success':'warning');return true;}
+    catch(error){toastRef.current(message(error,'Schedule operation failed.'),'error');return false;}
+    finally{busy.current=false;}
+  },[fetchEvents]);
+  return {events,loading,selectedDate,setSelectedDate,
+    createEvent:(data:EventFormData)=>mutate(()=>calendarService.createEvent(data),'Event created successfully'),
+    updateEvent:(id:string,data:Partial<EventFormData>)=>mutate(()=>calendarService.updateEvent(id,data),'Event updated successfully'),
+    deleteEvent:(id:string)=>mutate(()=>calendarService.deleteEvent(id),'Event deleted successfully'),
+    updateRecurringEvent:(id:string,data:Partial<EventFormData>,scope:RecurringEditType,date?:string)=>mutate(()=>calendarService.updateRecurringEvent(id,data,scope,date||events.find(e=>e.id===id)?.date||''),'Recurring event updated successfully'),
+    deleteRecurringEvent:(id:string,scope:RecurringEditType,date?:string)=>mutate(()=>calendarService.deleteRecurringEvent(id,scope,date||events.find(e=>e.id===id)?.date||''),'Recurring event deleted successfully'),
+    refreshEvents:fetchEvents,
+    isRecurringEvent:(id:string)=>!!events.find(e=>e.id===id)?.isRecurring,
   };
 };

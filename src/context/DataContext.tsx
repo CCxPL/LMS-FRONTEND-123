@@ -18,6 +18,8 @@ import type { LeaveRequest } from '../types/leave.types';
 
 import axiosInstance from '../api/axiosInstance';
 import { useAuth } from '../hooks/useAuth';
+import { onSocketReady } from '../services/socketService';
+import type { Socket } from 'socket.io-client';
 
 /* =========================================================
    TYPES
@@ -446,10 +448,12 @@ export const DataProvider: React.FC<{
 
   const loadMessages =
     useCallback(async () => {
+      const owner=localStorage.getItem('lms_auth_user');
       const response =
         await axiosInstance.get(
           '/messages/inbox'
         );
+      if(owner!==localStorage.getItem('lms_auth_user'))return;
 
       const data =
         response.data?.data?.messages;
@@ -461,10 +465,12 @@ export const DataProvider: React.FC<{
 
   const loadNotifications =
     useCallback(async () => {
+      const owner=localStorage.getItem('lms_auth_user');
       const response =
         await axiosInstance.get(
           '/notifications'
         );
+      if(owner!==localStorage.getItem('lms_auth_user'))return;
 
       const data =
         response.data?.data?.notifications;
@@ -661,6 +667,21 @@ export const DataProvider: React.FC<{
     loadStudentActivities,
     loadActivities,
   ]);
+
+  useEffect(() => {
+    if(!user?.id)return;
+    let attached: Socket|null=null;
+    let messageTimer: ReturnType<typeof setTimeout>|undefined;
+    let notificationTimer: ReturnType<typeof setTimeout>|undefined;
+    const refreshMessages=()=>{if(messageTimer)clearTimeout(messageTimer);messageTimer=setTimeout(()=>{void loadMessages().catch(()=>{});},150);};
+    const refreshNotifications=()=>{if(notificationTimer)clearTimeout(notificationTimer);notificationTimer=setTimeout(()=>{void loadNotifications().catch(()=>{});},150);};
+    const refresh=()=>{refreshMessages();refreshNotifications();};
+    const detach=()=>{attached?.off('message:changed',refreshMessages);attached?.off('notification:new',refreshNotifications);attached?.off('notification:changed',refreshNotifications);attached?.off('connect',refresh);};
+    const cancel=onSocketReady(s=>{detach();attached=s;s.on('message:changed',refreshMessages);s.on('notification:new',refreshNotifications);s.on('notification:changed',refreshNotifications);s.on('connect',refresh);});
+    window.addEventListener('focus',refresh);
+    const poll=setInterval(()=>{if(!attached?.connected&&document.visibilityState==='visible')refresh();},15000);
+    return ()=>{cancel();detach();window.removeEventListener('focus',refresh);clearInterval(poll);if(messageTimer)clearTimeout(messageTimer);if(notificationTimer)clearTimeout(notificationTimer);};
+  },[user?.id,loadMessages,loadNotifications]);
 
   /* =======================================================
      ATTENDANCE

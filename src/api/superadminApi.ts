@@ -15,8 +15,8 @@ export const changeUserRoleApi = async (id: string, role: string) => {
     return res.data;
 };
 
-export const toggleUserStatusApi = async (id: string) => { // ✅ NEW
-    const res = await axiosInstance.patch(`/superadmin/user/toggle/${id}`);
+export const toggleUserStatusApi = async (id: string, isActive?: boolean) => {
+    const res = await axiosInstance.patch(`/superadmin/user/toggle/${id}`, typeof isActive === "boolean" ? { isActive } : {});
     return res.data;
 };
 
@@ -29,6 +29,7 @@ export const createAdminApi = async (data: {
     name: string;
     email: string;
     password: string;
+    permissions?: string[];
 }) => {
     const res = await axiosInstance.post("/superadmin/create-admin", data);
     return res.data;
@@ -38,6 +39,7 @@ export const updateAdminApi = async (id: string, data: {
     name?: string;
     email?: string;
     password?: string;
+    permissions?: string[];
 }) => {
     const res = await axiosInstance.put(`/users/${id}`, data);
     return res.data;
@@ -53,3 +55,4 @@ export const getRevenueApi = async () => {
     const res = await axiosInstance.get("/superadmin/revenue");
     return res.data;
 };
+export const getAllAdminsApi = async () => (await axiosInstance.get("/superadmin/admins")).data;

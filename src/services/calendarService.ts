@@ -19,6 +19,7 @@ class CalendarService {
   }
 
   async getEventsByStudentCourses(courseIds: string[]): Promise<CalendarEvent[]> {
+    if (!courseIds.length) return [];
     const res = await axiosInstance.get('/events', {
       params: { courseIds: courseIds.join(',') }
     });
@@ -43,11 +44,12 @@ class CalendarService {
   async updateRecurringEvent(
     eventId: string,
     updates: Partial<EventFormData>,
-    editType: RecurringEditType
+    editType: RecurringEditType,
+    occurrenceDate: string
   ): Promise<void> {
     await axiosInstance.put(`/events/${eventId}/recurring`, {
       ...updates,
-      editType
+      editType, occurrenceDate
     });
   }
 

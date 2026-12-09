@@ -52,14 +52,14 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       * { font-family: '${theme.fontFamily}', sans-serif !important; }
       
       /* Sidebar Background */
-      aside { background-color: ${theme.sidebarBg} !important; }
+      .ch-sidebar { background-color: ${theme.sidebarBg} !important; }
       
       /* Sidebar Text & Icons */
-      aside * { color: ${theme.sidebarText} !important; }
-      aside svg { color: ${theme.sidebarText} !important; }
+      .ch-sidebar * { color: ${theme.sidebarText} !important; }
+      .ch-sidebar svg { color: ${theme.sidebarText} !important; }
       
       /* Sidebar Active Item */
-      aside a.active { background-color: ${theme.sidebarText}22 !important; }
+      .ch-sidebar a.active { background-color: ${theme.sidebarText}22 !important; }
     `;
 
     // Google Font Load

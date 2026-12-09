@@ -8,6 +8,7 @@ import Loader from '../../components/common/Loader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../context/ToastContext';
 import { getAdminTeachersApi, createTeacherByAdminApi } from '../../api/adminApi';
+import { csvCell } from '../../utils/userImport';
 import { updateUserApi, deleteUserApi } from '../../api/userApi';
 
 const ManageTeachers: React.FC = () => {
@@ -22,19 +23,29 @@ const ManageTeachers: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{ teacher: any; action: 'suspend' | 'activate' | 'delete' } | null>(null);
 
-  const [formData, setFormData] = useState({ name: '', email: '', phone: '', specialization: '' });
-  const [addFormData, setAddFormData] = useState({ name: '', email: '', password: '', phone: '', specialization: '' });
+  const [formData, setFormData] = useState({ name: '', email: '', phone: '', specialization: '', bio: '' });
+  const [addFormData, setAddFormData] = useState({ name: '', email: '', password: '', phone: '', specialization: '', bio: '' });
   const { showToast } = useToast();
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => { loadTeachers(); }, []);
 
   // ─── TERA API LOGIC ───────────────────────────────────────────────────────
   const loadTeachers = async () => {
     try {
-      const res = await getAdminTeachersApi({ limit: 100 });
-      setTeachers(res.data?.teachers || []);
+      const all: any[] = [];
+      let page = 1, pages = 1;
+      do {
+        const res = await getAdminTeachersApi({ page, limit: 100 });
+        all.push(...(res.data?.teachers || []));
+        pages = res.data?.pagination?.pages || 1;
+        page++;
+      } while (page <= pages);
+      setTeachers(all);
+      return true;
     } catch {
       showToast('Failed to load teachers', 'error');
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -42,9 +53,9 @@ const ManageTeachers: React.FC = () => {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await loadTeachers();
+    const loaded = await loadTeachers();
     setIsRefreshing(false);
-    showToast('Teachers refreshed', 'success');
+    if (loaded) showToast('Teachers refreshed', 'success');
   };
 
   const handleStatusChange = async (teacher: any, newStatus: 'active' | 'suspended') => {
@@ -75,51 +86,32 @@ const ManageTeachers: React.FC = () => {
 
   const handleAddTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
-      const res = await createTeacherByAdminApi({
-        name: addFormData.name,
-        email: addFormData.email,
-        password: addFormData.password,
-        phone: addFormData.phone,
-        specialization: addFormData.specialization,
-      });
-      const newTeacher = {
-        ...res.data.teacher,
-        _id: res.data.teacher.id,
-        isActive: true,
-        coursesCount: 0,
-        studentsCount: 0,
-        rating: 0,
-        status: 'active',
-      };
-      setTeachers(prev => [newTeacher, ...prev]);
-      showToast('Teacher added successfully', 'success');
+      await createTeacherByAdminApi(addFormData);
+      showToast('Teacher account created', 'success');
       setShowAddModal(false);
       resetAddForm();
+      await loadTeachers();
     } catch (error: any) {
       showToast(error?.response?.data?.message || 'Failed to add teacher', 'error');
-    }
+    } finally { setSaving(false); }
   };
 
   const handleEditTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editTeacher) return;
+    if (!editTeacher || saving) return;
+    setSaving(true);
     try {
-      await updateUserApi(editTeacher._id || editTeacher.id, {
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        specialization: formData.specialization,
-      });
-      setTeachers(prev => prev.map(t =>
-        (t._id || t.id) === (editTeacher._id || editTeacher.id) ? { ...t, ...formData } : t
-      ));
+      await updateUserApi(editTeacher._id || editTeacher.id, formData);
+      setEditTeacher(null);
+      resetForm();
       showToast('Teacher updated', 'success');
-    } catch {
-      showToast('Failed to update teacher', 'error');
-    }
-    setEditTeacher(null);
-    resetForm();
+      await loadTeachers();
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Failed to update teacher', 'error');
+    } finally { setSaving(false); }
   };
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -129,12 +121,13 @@ const ManageTeachers: React.FC = () => {
       email: teacher.email,
       phone: teacher.phone || '',
       specialization: teacher.specialization || '',
+      bio: teacher.bio || '',
     });
     setEditTeacher(teacher);
   };
 
-  const resetForm = () => setFormData({ name: '', email: '', phone: '', specialization: '' });
-  const resetAddForm = () => setAddFormData({ name: '', email: '', password: '', phone: '', specialization: '' });
+  const resetForm = () => setFormData({ name: '', email: '', phone: '', specialization: '', bio: '' });
+  const resetAddForm = () => setAddFormData({ name: '', email: '', password: '', phone: '', specialization: '', bio: '' });
 
   const filtered = teachers.filter((t) => {
     const matchesSearch =
@@ -156,9 +149,9 @@ const ManageTeachers: React.FC = () => {
         t.specialization || '',
         t.coursesCount ?? 0,
         t.studentsCount ?? 0,
-        t.rating ?? 0,
+        t.rating ?? 'N/A',
         t.isActive ? 'active' : 'suspended'
-      ].join(','))
+      ].map(csvCell).join(','))
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -166,6 +159,7 @@ const ManageTeachers: React.FC = () => {
     a.href = url;
     a.download = 'teachers-export.csv';
     a.click();
+    URL.revokeObjectURL(url);
     showToast('Teachers exported', 'success');
   };
 
@@ -406,11 +400,12 @@ const ManageTeachers: React.FC = () => {
         <form onSubmit={handleAddTeacher} className="space-y-4">
           <Input label="Full Name" value={addFormData.name} onChange={(e) => setAddFormData({ ...addFormData, name: e.target.value })} required />
           <Input label="Email" type="email" value={addFormData.email} onChange={(e) => setAddFormData({ ...addFormData, email: e.target.value })} required />
-          <Input label="Password *" type="password" value={addFormData.password} onChange={(e) => setAddFormData({ ...addFormData, password: e.target.value })} required />
+          <Input label="Initial Password" type="password" autoComplete="new-password" minLength={12} helperText="At least 12 characters. Share privately with the teacher." value={addFormData.password} onChange={(e) => setAddFormData({ ...addFormData, password: e.target.value })} required />
           <Input label="Phone" value={addFormData.phone} onChange={(e) => setAddFormData({ ...addFormData, phone: e.target.value })} />
-          <Input label="Specialization" value={addFormData.specialization} onChange={(e) => setAddFormData({ ...addFormData, specialization: e.target.value })} placeholder="e.g., Web Development" required />
+          <Input label="Specialization" value={addFormData.specialization} onChange={(e) => setAddFormData({ ...addFormData, specialization: e.target.value })} placeholder="e.g., Web Development" maxLength={150} />
+          <Input label="Bio" value={addFormData.bio} maxLength={5000} onChange={(e) => setAddFormData({ ...addFormData, bio: e.target.value })} />
           <div className="flex gap-3 pt-4">
-            <Button type="submit" fullWidth>Add Teacher</Button>
+            <Button type="submit" fullWidth isLoading={saving}>Add Teacher</Button>
             <Button type="button" variant="outline" fullWidth onClick={() => { setShowAddModal(false); resetAddForm(); }}>Cancel</Button>
           </div>
         </form>
@@ -422,9 +417,10 @@ const ManageTeachers: React.FC = () => {
           <Input label="Full Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required />
           <Input label="Email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required />
           <Input label="Phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} />
-          <Input label="Specialization" value={formData.specialization} onChange={(e) => setFormData({ ...formData, specialization: e.target.value })} required />
+          <Input label="Specialization" value={formData.specialization} onChange={(e) => setFormData({ ...formData, specialization: e.target.value })} maxLength={150} />
+          <Input label="Bio" value={formData.bio} maxLength={5000} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} />
           <div className="flex gap-3 pt-4">
-            <Button type="submit" fullWidth>Save Changes</Button>
+            <Button type="submit" fullWidth isLoading={saving}>Save Changes</Button>
             <Button type="button" variant="outline" fullWidth onClick={() => { setEditTeacher(null); resetForm(); }}>Cancel</Button>
           </div>
         </form>
@@ -443,7 +439,7 @@ const ManageTeachers: React.FC = () => {
           confirmAction?.action === 'delete' ? 'Delete Teacher?' :
             confirmAction?.action === 'suspend' ? 'Suspend Teacher?' : 'Activate Teacher?'
         }
-        message={`Are you sure you want to ${confirmAction?.action} "${confirmAction?.teacher?.name}"?`}
+        message={confirmAction?.action === 'delete' ? `Permanently delete "${confirmAction.teacher.name}"? Related courses and learning records may also be deleted. Suspend the account instead to retain data.` : `Are you sure you want to ${confirmAction?.action} "${confirmAction?.teacher?.name}"?`}
         confirmText={confirmAction?.action === 'delete' ? 'Delete' : confirmAction?.action === 'suspend' ? 'Suspend' : 'Activate'}
         type={confirmAction?.action === 'delete' || confirmAction?.action === 'suspend' ? 'danger' : 'info'}
       />

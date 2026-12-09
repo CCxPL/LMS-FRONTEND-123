@@ -81,6 +81,7 @@ const generateRecurringDates = (
 // ============================================
 
 export const doesRecurringEventFallOn = (event: CalendarEvent, date: string): boolean => {
+  if (event.seriesId?.startsWith('ch7:')) return event.date === date;
   if (!event.recurrenceRule) return false;
   const excludedDates = (event.recurrenceRule as any).excludedDates || [];
   const dates = generateRecurringDates(event.date, event.recurrenceRule as any, excludedDates);
@@ -97,7 +98,7 @@ export const filterEventsByDate = (events: CalendarEvent[], date: string): Calen
   for (const event of events) {
     if (!event.isActive) continue;
 
-    if (!event.isRecurring) {
+    if (!event.isRecurring || event.seriesId?.startsWith('ch7:')) {
       // Non-recurring ya exception event: simple date match
       if (event.date === date) {
         result.push(event);
@@ -167,12 +168,12 @@ export const validateEventForm = (formData: EventFormData): string[] => {
 };
 
 export const isValidUrl = (url: string): boolean => {
-  try { new URL(url); return true; } catch { return false; }
+  try { return ['http:', 'https:'].includes(new URL(url).protocol); } catch { return false; }
 };
 
 export const isEventLive = (event: CalendarEvent): boolean => {
   const now = new Date();
-  const today = now.toISOString().split('T')[0];
+  const today = localDateKey(now);
   if (event.date !== today) return false;
   const currentTime = now.toTimeString().slice(0, 5);
   return currentTime >= event.startTime && currentTime <= event.endTime;
@@ -180,7 +181,7 @@ export const isEventLive = (event: CalendarEvent): boolean => {
 
 export const isEventUpcoming = (event: CalendarEvent): boolean => {
   const now = new Date();
-  const today = now.toISOString().split('T')[0];
+  const today = localDateKey(now);
   if (event.date !== today) return false;
   const currentTime = now.toTimeString().slice(0, 5);
   const [ch, cm] = currentTime.split(':').map(Number);
@@ -188,3 +189,4 @@ export const isEventUpcoming = (event: CalendarEvent): boolean => {
   const diff = (eh * 60 + em) - (ch * 60 + cm);
   return diff > 0 && diff <= 60;
 };
+export const localDateKey = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;

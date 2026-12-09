@@ -17,6 +17,8 @@ export const createVideoApi = async (data: {
     description?: string;
     duration?: number;
     order?: number;
+    contentType?: "video"|"text";
+    moduleId?: string|null;
 }) => {
     const res = await axiosInstance.post("/videos", data);
     return res.data;
@@ -31,3 +33,4 @@ export const deleteVideoApi = async (id: string) => {
     const res = await axiosInstance.delete(`/videos/${id}`);
     return res.data;
 };
+export const getPlaybackApi = async (id:string) => (await axiosInstance.get(`/videos/${id}/playback`)).data;

@@ -1,18 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import {
-  format,
-  startOfMonth,
-  endOfMonth,
-  eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
-  addMonths,
-  subMonths,
-  startOfWeek,
-  endOfWeek
-} from 'date-fns';
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, startOfWeek, endOfWeek } from 'date-fns';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { CalendarEvent, EventFormData, RecurringEditType } from '../../types/calendar.types';
 import DraggableEvent from './DraggableEvent';
@@ -24,24 +13,26 @@ import { usePermissions } from '../../hooks/useAuth';
 
 interface CalendarViewProps {
   events: CalendarEvent[];
-  onCreateEvent?: (formData: EventFormData) => Promise<boolean> | void;
-  onEditEvent?: (event: CalendarEvent) => void;
-  onRescheduleEvent?: (eventId: string, newDate: string) => void;
+  onCreateEvent?: (formData: EventFormData) => Promise<boolean>;
+  onUpdateEvent?: (eventId: string, data: Partial<EventFormData>) => Promise<boolean>;
+  onDeleteEvent?: (eventId: string) => Promise<boolean>;
+  onRescheduleEvent?: (eventId: string, newDate: string) => Promise<boolean>;
   leaveDays?: string[];
 
   // ✅ FIXED: Add eventId parameter
-  onRecurringEdit?: (formData: EventFormData, editType: RecurringEditType, eventId: string) => Promise<boolean> | void;
+  onRecurringEdit?: (formData: EventFormData, editType: RecurringEditType, eventId: string, occurrenceDate: string) => Promise<boolean>;
   onRecurringDelete?: (
     editType: RecurringEditType,
     eventId: string,
     date: string
-  ) => Promise<boolean> | void;
+  ) => Promise<boolean>;
 }
 
 const CalendarView: React.FC<CalendarViewProps> = ({
   events,
   onCreateEvent,
-  onEditEvent,
+  onUpdateEvent,
+  onDeleteEvent,
   onRescheduleEvent,
   leaveDays = [],
   onRecurringEdit,
@@ -55,9 +46,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   const { showToast } = useToast();
   const { canCreateEvent, canEditEvent } = usePermissions();
 
-  useEffect(() => {
-
-  }, [leaveDays]);
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
@@ -72,7 +60,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   const handleToday = () => setCurrentDate(new Date());
 
   const handleDateClick = (date: Date) => {
-    if (!canCreateEvent()) return;
+    if (!canCreateEvent() || !onCreateEvent) return;
 
     setSelectedDate(date);
     setEditingEvent(null);
@@ -80,23 +68,17 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const handleEventClick = (event: CalendarEvent, day: Date) => {
-    if (canEditEvent(event.teacherId)) {
+    if (canEditEvent(event.teacherId) && onUpdateEvent) {
       setEditingEvent(event);
       setSelectedDate(day);
       setShowEventModal(true);
     }
   };
 
-  const handleEventDrop = (event: CalendarEvent, newDate: string) => {
-    if (!canEditEvent(event.teacherId)) {
-      showToast('You do not have permission to reschedule this event', 'error');
-      return;
-    }
-
-    if (onRescheduleEvent) {
-      onRescheduleEvent(event.id, newDate);
-      showToast(`Event rescheduled to ${format(new Date(newDate), 'PPP')}`, 'success');
-    }
+  const handleEventDrop = async (event: CalendarEvent, newDate: string) => {
+    if (!canEditEvent(event.teacherId) || !onRescheduleEvent) return;
+    if (event.isRecurring) { showToast('Open the recurring event to reschedule it.', 'warning'); return; }
+    if (event.date !== newDate) await onRescheduleEvent(event.id, newDate);
   };
 
   const getEventsForDate = (date: Date): CalendarEvent[] => {
@@ -113,84 +95,13 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     return result;
   };
 
-  // ============================================
-  // ✅ FIXED: handleSaveEvent (NON-RECURRING)
-  // ============================================
-  const handleSaveEvent = async (formData: EventFormData) => {
-
-
-    // DON'T USE THIS FOR RECURRING EVENTS
-    if (editingEvent && onEditEvent && !editingEvent.isRecurring) {
-
-      onEditEvent({ ...editingEvent, ...formData });
-      showToast('Event updated successfully', 'success');
-      setShowEventModal(false);
-      setEditingEvent(null);
-    } else if (onCreateEvent) {
-
-      await onCreateEvent(formData);
-      setShowEventModal(false);
-      setEditingEvent(null);
-    }
+  const handleSaveEvent = async (data: EventFormData): Promise<boolean> => {
+    if (editingEvent) return onUpdateEvent ? onUpdateEvent(editingEvent.id, data) : false;
+    return onCreateEvent ? onCreateEvent(data) : false;
   };
-
-  // ============================================
-  // ✅ FIXED: Pass eventId to parent
-  // ============================================
-  const handleRecurringEdit = async (formData: EventFormData, editType: RecurringEditType) => {
-
-
-    if (editingEvent && onRecurringEdit) {
-      // ✅ Pass the editing event's ID
-      await onRecurringEdit(formData, editType, editingEvent.id);
-      setShowEventModal(false);
-      setEditingEvent(null);
-    }
-  };
-
-  // ============================================
-  // ✅ FIXED: Pass eventId to parent
-  // ============================================
-  // ============================================
-  // ✅ FIXED: Pass eventId to parent
-  // ============================================
-  const handleRecurringDeleteEvent = async (editType: RecurringEditType) => {
-    if (editingEvent && onRecurringDelete) {
-      let occurrenceDate = editingEvent.date;
-
-      if (selectedDate) {
-        const y = selectedDate.getFullYear();
-        const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
-        const d = String(selectedDate.getDate()).padStart(2, '0');
-        occurrenceDate = `${y}-${m}-${d}`;
-      }
-
-      // ✅ YE ADD KAR — console mein dekh kya aa raha hai
-      console.log('DELETE DEBUG:', {
-        editType,
-        eventId: editingEvent.id,
-        occurrenceDate,
-        selectedDate: selectedDate?.toString(),
-        eventDate: editingEvent.date,
-      });
-
-      await onRecurringDelete(editType, editingEvent.id, occurrenceDate);
-      setShowEventModal(false);
-      setEditingEvent(null);
-    }
-  };
-
-  // ============================================
-  // Regular Delete (Non-Recurring)
-  // ============================================
-  const handleDeleteEvent = () => {
-    if (editingEvent && onEditEvent) {
-      // Non-recurring delete will be handled by parent
-      showToast('Event deleted successfully', 'success');
-      setShowEventModal(false);
-      setEditingEvent(null);
-    }
-  };
+  const handleDeleteEvent = async (): Promise<boolean> => editingEvent && onDeleteEvent ? onDeleteEvent(editingEvent.id) : false;
+  const handleRecurringEdit = async (data: EventFormData, scope: RecurringEditType): Promise<boolean> => editingEvent && onRecurringEdit ? onRecurringEdit(data, scope, editingEvent.id, editingEvent.date) : false;
+  const handleRecurringDeleteEvent = async (scope: RecurringEditType): Promise<boolean> => editingEvent && onRecurringDelete ? onRecurringDelete(scope, editingEvent.id, editingEvent.date) : false;
 
   return (
     <DndProvider backend={HTML5Backend}>
@@ -287,8 +198,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                       {format(day, 'd')}
                     </div>
 
-                    <div className="space-y-1">
-                      {dayEvents.slice(0, 3).map(event => (
+                    <div className="space-y-1 max-h-36 overflow-y-auto">
+                      {dayEvents.map(event => (
                         <div
                           key={event.id}
                           onClick={(e) => {
@@ -298,15 +209,10 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                         >
                           <DraggableEvent
                             event={event}
-                            canDrag={canEditEvent(event.teacherId)}
+                            canDrag={!!onRescheduleEvent && canEditEvent(event.teacherId) && !event.isRecurring}
                           />
                         </div>
                       ))}
-                      {dayEvents.length > 3 && (
-                        <div className="text-xs text-gray-500 text-center font-medium">
-                          +{dayEvents.length - 3} more
-                        </div>
-                      )}
                     </div>
                   </div>
                 </DroppableDay>
@@ -324,9 +230,9 @@ const CalendarView: React.FC<CalendarViewProps> = ({
               setEditingEvent(null);
             }}
             onSave={handleSaveEvent}
-            onDelete={editingEvent && !editingEvent.isRecurring ? handleDeleteEvent : undefined}
-            onRecurringEdit={editingEvent?.isRecurring ? handleRecurringEdit : undefined}
-            onRecurringDelete={editingEvent?.isRecurring ? handleRecurringDeleteEvent : undefined}
+            onDelete={editingEvent && !editingEvent.isRecurring && onDeleteEvent ? handleDeleteEvent : undefined}
+            onRecurringEdit={editingEvent?.isRecurring && onRecurringEdit ? handleRecurringEdit : undefined}
+            onRecurringDelete={editingEvent?.isRecurring && onRecurringDelete ? handleRecurringDeleteEvent : undefined}
           />
         )}
       </div>

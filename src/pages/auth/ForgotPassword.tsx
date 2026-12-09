@@ -7,6 +7,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 
+import AuthShell, { CourseHiveBrand } from '../../components/common/AuthShell';
 import { forgotPasswordApi } from '../../api/authApi';
 
 const ForgotPassword: React.FC = () => {
@@ -21,6 +22,7 @@ const ForgotPassword: React.FC = () => {
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault();
+    if(isLoading)return;
 
     setError('');
 
@@ -69,13 +71,7 @@ const ForgotPassword: React.FC = () => {
     if (isSuccess) {
       return (
         <>
-          <div className="flex items-center justify-center mb-8">
-            <img
-              src="/WhatsApp_Image_2026-03-13_at_12.13.36_PM-removebg-preview.png"
-              alt="Logo"
-              className="h-12 sm:h-14 w-auto object-contain"
-            />
-          </div>
+          <CourseHiveBrand />
 
           <div className="text-center">
             <div className="flex justify-center mb-6">
@@ -89,7 +85,7 @@ const ForgotPassword: React.FC = () => {
             </h1>
 
             <p className="text-gray-600 mb-2 text-sm">
-              We've sent a password reset link to:
+              If an active account exists, a reset link will be sent to:
             </p>
 
             <p className="text-[#0081d1] font-semibold mb-6 text-sm sm:text-base break-all">
@@ -97,7 +93,7 @@ const ForgotPassword: React.FC = () => {
             </p>
 
             <p className="text-gray-500 text-xs mb-8">
-              Click the link in the email to reset your password.
+              The reset link is valid for one hour. Click the link to reset your password.
               If you don't see the email, check your spam folder.
             </p>
 
@@ -125,13 +121,7 @@ const ForgotPassword: React.FC = () => {
 
     return (
       <>
-        <div className="flex items-center justify-center mb-8">
-          <img
-            src="/WhatsApp_Image_2026-03-13_at_12.13.36_PM-removebg-preview.png"
-            alt="Logo"
-            className="h-12 sm:h-14 w-auto object-contain"
-          />
-        </div>
+        <CourseHiveBrand />
 
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2 text-center">
           Forgot Password?
@@ -143,7 +133,7 @@ const ForgotPassword: React.FC = () => {
         </p>
 
         {error && (
-          <div className="mb-5 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 text-center">
+          <div role="alert" className="mb-5 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600 text-center">
             {error}
           </div>
         )}
@@ -156,7 +146,7 @@ const ForgotPassword: React.FC = () => {
             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
 
             <input
-              type="email"
+              type="email" aria-label="Email address" required
               name="email"
               autoComplete="email"
               placeholder="Enter your email address"
@@ -203,29 +193,6 @@ const ForgotPassword: React.FC = () => {
     );
   };
 
-  return (
-    <div className="auth-page-container min-h-screen w-full bg-gradient-to-br from-blue-100 via-blue-200 to-blue-300 flex items-center justify-center p-4">
-      {/* DESKTOP */}
-      <div className="hidden lg:block relative w-full max-w-362.5 h-185 mx-auto">
-        <img
-          src="/fg4.png"
-          alt="background"
-          className="w-full h-full object-cover rounded-3xl shadow-2xl"
-        />
-
-        <div className="absolute inset-0 bg-gradient-to-r from-black/20 via-transparent to-black/10 rounded-3xl" />
-
-        <div className="auth-card absolute right-8 lg:right-16 top-1/2 -translate-y-1/2 w-full max-w-100 bg-white/98 backdrop-blur-xl rounded-3xl p-10 shadow-[0_20px_60px_rgba(0,0,0,0.3)] border border-white/50">
-          {renderContent()}
-        </div>
-      </div>
-
-      {/* MOBILE */}
-      <div className="lg:hidden auth-card w-full max-w-100 bg-white/98 backdrop-blur-xl rounded-3xl p-6 sm:p-10 shadow-[0_20px_60px_rgba(0,0,0,0.3)] border border-white/50">
-        {renderContent()}
-      </div>
-    </div>
-  );
+  return <AuthShell variant="forgot">{renderContent()}</AuthShell>;
 };
-
 export default ForgotPassword;

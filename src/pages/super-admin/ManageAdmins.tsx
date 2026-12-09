@@ -8,15 +8,13 @@ import Loader from '../../components/common/Loader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import type { Admin } from '../../types/user.types';
 import { useToast } from '../../context/ToastContext';
-import { getSuperAdminUsersApi, createAdminApi, updateAdminApi, removeUserApi, toggleUserStatusApi } from '../../api/superadminApi';
+import { getAllAdminsApi, createAdminApi, updateAdminApi, removeUserApi, toggleUserStatusApi } from '../../api/superadminApi';
 
 const PERMISSIONS_LIST = [
   { key: 'manage-teachers', label: 'Manage Teachers' },
   { key: 'manage-courses', label: 'Manage Courses' },
   { key: 'manage-students', label: 'Manage Students' },
   { key: 'view-analytics', label: 'View Analytics' },
-  { key: 'manage-payments', label: 'Manage Payments' },
-  { key: 'manage-settings', label: 'Manage Settings' },
 ];
 
 const ManageAdmins: React.FC = () => {
@@ -46,14 +44,14 @@ const ManageAdmins: React.FC = () => {
   const loadAdmins = async () => {
     try {
       setIsLoading(true);
-      const res = await getSuperAdminUsersApi({ role: 'Admin', limit: 100 });
+      const res = await getAllAdminsApi();
       const mapped = (res?.data?.users || []).map((u: any): Admin => ({
         id: u._id,
         name: u.name,
         email: u.email,
         status: u.isActive ? 'active' : 'suspended',
         role: 'admin',
-        permissions: ['manage-teachers', 'manage-courses', 'manage-students', 'view-analytics'],
+        permissions: Array.isArray(u.permissions) ? u.permissions : [],
         managedTeachers: 0,
         managedStudents: 0,
         createdAt: new Date(u.createdAt).toLocaleDateString(),
@@ -77,6 +75,7 @@ const ManageAdmins: React.FC = () => {
         name: formData.name,
         email: formData.email,
         password: formData.password,
+        permissions: formData.permissions,
       });
       showToast('Admin created successfully!', 'success');
       setIsAddModalOpen(false);
@@ -95,9 +94,10 @@ const ManageAdmins: React.FC = () => {
       return;
     }
     try {
-      const payload: { name: string; email: string; password?: string } = {
+      const payload: { name: string; email: string; password?: string; permissions: string[] } = {
         name: formData.name,
         email: formData.email,
+        permissions: formData.permissions,
       };
       if (formData.password && formData.password.trim()) {
         if (formData.password.trim().length < 6) {

@@ -1,65 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Bell, CheckCheck, Trash2, Info, CheckCircle, AlertTriangle, XCircle, Clock } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Button from '../../components/ui/Button';
-import Loader from '../../components/common/Loader';
-import {
-  getMyNotificationsApi,
-  markNotificationReadApi,
-  markAllNotificationsReadApi,
-  deleteNotificationApi,
-} from '../../api/notificationApi';
+import { useData } from '../../context/DataContext';
+import { useAuth } from '../../hooks/useAuth';
 
 const Notifications: React.FC = () => {
   const { showToast } = useToast();
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    loadNotifications();
-  }, []);
-
-  const loadNotifications = async () => {
-    try {
-      const res = await getMyNotificationsApi();
-      setNotifications(res.data?.notifications || []);
-    } catch {
-      showToast('Failed to load notifications', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const unreadCount = notifications.filter(n => !(n.readBy ?? []).length).length;
-
-  const handleMarkAll = async () => {
-    try {
-      await markAllNotificationsReadApi();
-      setNotifications(prev => prev.map(n => ({ ...n, readBy: ['marked'] })));
-      showToast('All notifications marked as read', 'success');
-    } catch {
-      showToast('Failed to mark all as read', 'error');
-    }
-  };
-
-  const handleClear = async (id: string) => {
-    try {
-      await deleteNotificationApi(id);
-      setNotifications(prev => prev.filter(n => n._id !== id));
-      showToast('Notification removed', 'info');
-    } catch {
-      showToast('Failed to remove notification', 'error');
-    }
-  };
-
-  const handleMarkRead = async (id: string) => {
-    try {
-      await markNotificationReadApi(id);
-      setNotifications(prev => prev.map(n =>
-        n._id === id ? { ...n, readBy: ['marked'] } : n
-      ));
-    } catch { }
-  };
+  const { user } = useAuth();
+  const { notifications, markRead, markAllRead, clearNotification } = useData();
+  const unreadCount=notifications.filter(n=>!n.read).length;
+  const handleMarkAll=async()=>{if(!user?.id)return;try{await markAllRead(user.id);showToast('All notifications marked as read','success');}catch{showToast('Failed to mark all as read','error');}};
+  const handleClear=async(id:string)=>{try{await clearNotification(id);showToast('Notification removed','info');}catch{showToast('Failed to remove notification','error');}};
+  const handleMarkRead=async(id:string)=>{try{await markRead(id);}catch{showToast('Failed to mark notification as read','error');}};
 
   const getIcon = (type: string) => {
     const iconClass = "w-5 h-5";
@@ -70,8 +23,6 @@ const Notifications: React.FC = () => {
       default: return <Info className={`${iconClass} text-gray-700`} />;
     }
   };
-
-  if (isLoading) return <Loader text="Loading notifications..." />;
 
   return (
     <div className="space-y-6">
@@ -99,11 +50,11 @@ const Notifications: React.FC = () => {
         ) : (
           <div className="space-y-3">
             {notifications.map(notif => {
-              const isRead = (notif.readBy ?? []).length > 0;
+              const isRead = notif.read;
               return (
                 <div
-                  key={notif._id}
-                  onClick={() => !isRead && handleMarkRead(notif._id)}
+                  key={notif.id}
+                  onClick={() => !isRead && handleMarkRead(notif.id)}
                   className={`relative p-4 rounded-xl border transition-all duration-200 group cursor-pointer ${isRead
                       ? 'bg-white border-gray-200 hover:border-gray-300'
                       : 'bg-gray-50 border-gray-300 shadow-sm'
@@ -132,7 +83,7 @@ const Notifications: React.FC = () => {
                     </div>
 
                     <button
-                      onClick={(e) => { e.stopPropagation(); handleClear(notif._id); }}
+                      onClick={(e) => { e.stopPropagation(); handleClear(notif.id); }}
                       className="absolute bottom-4 right-4 p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
                       title="Remove"
                     >

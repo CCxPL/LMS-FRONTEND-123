@@ -40,6 +40,9 @@ const Certificates: React.FC = () => {
       const res = await getMyCertificatesApi();
       const data = (res.data?.certificates || []).map((c: any) => ({
         id: c._id || c.id,
+        courseId:c.courseId,
+        bulkIssued:!!c.bulkIssued,
+        issuedAt:c.issuedAt,
         courseName: c.course?.title || c.courseName || '',
         studentName: c.student?.name || user?.name || '',
         instructorName: c.course?.teacher?.name || c.instructorName || 'Instructor',
@@ -260,11 +263,11 @@ const Certificates: React.FC = () => {
           {/* Eligible Certificates */}
           {certs.length > 0 && (
             <div>
-              <h2 className="text-lg font-bold text-gray-800 mb-4">Eligible for Certificate</h2>
+              <h2 className="text-lg font-bold text-gray-800 mb-4">Certificates</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {certs.map((cert: any) => {
                   const request = getRequestStatus(cert);
-                  if (request) return null;
+                  if (request && !cert.bulkIssued) return null;
 
                   return (
                     <Card key={cert.id} padding="none" className="overflow-hidden hover:shadow-lg transition-shadow">
@@ -307,9 +310,9 @@ const Certificates: React.FC = () => {
                           Instructor: <strong>{cert.instructorName || 'Instructor'}</strong>
                         </div>
 
-                        <Button fullWidth onClick={() => handleRequestCertificate(cert)} className="bg-blue-600 hover:bg-blue-700">
+                        {cert.bulkIssued?<Button fullWidth onClick={async()=>{try{const {downloadCertificate}=await import('../../utils/bulkCertificatePdf');downloadCertificate(cert);}catch{showToast('Unable to generate certificate PDF','error');}}} className="bg-blue-600 hover:bg-blue-700"><Download className="w-4 h-4"/> Download issued certificate</Button>:<Button fullWidth onClick={() => handleRequestCertificate(cert)} className="bg-blue-600 hover:bg-blue-700">
                           <Send className="w-4 h-4" /> Request Certificate
-                        </Button>
+                        </Button>}
                       </div>
                     </Card>
                   );

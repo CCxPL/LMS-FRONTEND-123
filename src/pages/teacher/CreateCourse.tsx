@@ -8,7 +8,9 @@ import Modal from '../../components/ui/Modal';
 import { useToast } from '../../context/ToastContext';
 import { COURSE_CATEGORIES, COURSE_LEVELS } from '../../utils/constants';
 import { createTeacherCourseApi } from '../../api/teacherApi';
-import { uploadImageApi } from '../../api/uploadApi';
+import { seconds } from "../../utils/media";
+import { updateTeacherCourseApi } from "../../api/teacherApi";
+import { uploadVideoApi, uploadImageApi } from '../../api/uploadApi';
 
 interface ModuleData {
   id: string;
@@ -22,6 +24,8 @@ interface LessonData {
   type: 'video' | 'text';
   duration: string;
   content?: string;
+  videoUrl?:string;
+  file?:File;
 }
 
 const CreateCourse: React.FC = () => {
@@ -43,6 +47,9 @@ const CreateCourse: React.FC = () => {
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonType, setLessonType] = useState<'video' | 'text'>('video');
   const [lessonDuration, setLessonDuration] = useState('10:00');
+  const [lessonFile,setLessonFile]=useState<File|null>(null);
+  const [lessonUrl,setLessonUrl]=useState('');
+  const [lessonText,setLessonText]=useState('');
   const [editingLesson, setEditingLesson] = useState<{ moduleId: string; lesson: LessonData } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -79,6 +86,7 @@ const CreateCourse: React.FC = () => {
 
   const openLessonModal = (moduleId: string, lesson?: LessonData) => {
     setCurrentModuleId(moduleId);
+    setLessonFile(lesson?.file||null);setLessonUrl(lesson?.videoUrl||'');setLessonText(lesson?.content||'');
     if (lesson) {
       setEditingLesson({ moduleId, lesson });
       setLessonTitle(lesson.title);
@@ -98,6 +106,8 @@ const CreateCourse: React.FC = () => {
       showToast('Please enter lesson title', 'error');
       return;
     }
+    const attachment={file:lessonType==='video'?lessonFile||undefined:undefined,videoUrl:lessonType==='video'?lessonUrl.trim():undefined,content:lessonType==='text'?lessonText.trim():undefined};
+    try { seconds(lessonDuration); } catch(e:any) {showToast(e.message,'error');return;}
     if (editingLesson) {
       setModules(modules.map(m =>
         m.id === editingLesson.moduleId
@@ -105,7 +115,7 @@ const CreateCourse: React.FC = () => {
             ...m,
             lessons: m.lessons.map(l =>
               l.id === editingLesson.lesson.id
-                ? { ...l, title: lessonTitle, type: lessonType, duration: lessonDuration }
+                ? { ...l, title: lessonTitle, type: lessonType, duration: lessonDuration, ...attachment }
                 : l
             )
           }
@@ -118,6 +128,7 @@ const CreateCourse: React.FC = () => {
         title: lessonTitle,
         type: lessonType,
         duration: lessonDuration,
+        ...attachment,
       };
       setModules(modules.map(m =>
         m.id === currentModuleId
@@ -158,70 +169,31 @@ const CreateCourse: React.FC = () => {
   };
 
   // ─── TERA API LOGIC ───────────────────────────────────────────────────────
-  const handlePublish = async () => {
-    if (!title.trim() || !description.trim() || !category) {
-      showToast('Please fill all basic fields', 'error');
-      return;
+  const saveCourse = async (prepareSubmission: boolean) => {
+    if (isSaving) return;
+    if (!title.trim() || (prepareSubmission && (!description.trim() || !category))) {
+      showToast(prepareSubmission ? 'Please fill all basic fields' : 'Please enter course title', 'error'); return;
     }
+    if (modules.some(m => !m.title.trim())) { showToast('Enter every module title before saving', 'error'); return; }
     setIsSaving(true);
     try {
       let thumbnailUrl = '';
       if (thumbnailFile) {
-        try {
-          const uploadRes = await uploadImageApi(thumbnailFile);
-          thumbnailUrl = uploadRes.data?.url || '';
-        } catch {
-          showToast('Thumbnail upload failed, continuing without it', 'error');
-        }
+        const uploadRes = await uploadImageApi(thumbnailFile);
+        thumbnailUrl = uploadRes.data?.url || '';
+        if (!thumbnailUrl) throw new Error('Thumbnail upload did not return a URL');
       }
-      await createTeacherCourseApi({
-        title,
-        description,
-        category,
-        thumbnail: thumbnailUrl,
-        isPublished: false,
-        level,
-        price: parseFloat(price) || 0,
-        duration,
-      });
-      showToast('Course submitted for approval!', 'success');
-      navigate('/teacher/my-courses');
-    } catch (error: any) {
-      showToast(error?.response?.data?.message || 'Failed to publish course', 'error');
-    } finally {
-      setIsSaving(false);
-    }
+      const prepared=[];
+      for(const m of modules){const lessons=[];for(const l of m.lessons){let videoUrl=l.videoUrl;if(l.file){const uploaded=await uploadVideoApi(l.file);videoUrl=uploaded.data?.url;if(!videoUrl)throw new Error('Video upload failed');}lessons.push({title:l.title,type:l.type,duration:l.duration,durationSeconds:seconds(l.duration),videoUrl,content:l.content});}prepared.push({title:m.title,lessons});}
+      const result = await createTeacherCourseApi({ title, description, category: category || 'General', thumbnail: thumbnailUrl, status:'DRAFT', level, price: Number(price) || 0, duration, modules:prepared });
+      const id = result.data?.course?.id;
+      if (!id) throw new Error('Course ID missing');
+      if(prepareSubmission){try{await updateTeacherCourseApi(id,{status:'PENDING'});showToast('Course submitted for approval','success');}catch(e:any){showToast(e?.response?.data?.message || 'Draft saved; submission not completed.','error');}navigate(`/teacher/course/${id}`);}else{showToast('Course saved as draft','success');navigate('/teacher/my-courses');}
+    } catch (error: any) { showToast(error?.response?.data?.message || error?.message || 'Failed to save course', 'error'); }
+    finally { setIsSaving(false); }
   };
-
-  const handleSaveDraft = async () => {
-    if (!title.trim()) {
-      showToast('Please enter course title', 'error');
-      return;
-    }
-    setIsSaving(true);
-    try {
-      let thumbnailUrl = '';
-      if (thumbnailFile) {
-        try {
-          const uploadRes = await uploadImageApi(thumbnailFile);
-          thumbnailUrl = uploadRes.data?.url || '';
-        } catch { }
-      }
-      await createTeacherCourseApi({
-        title,
-        description,
-        category,
-        thumbnail: thumbnailUrl,
-        isPublished: false,
-      });
-      showToast('Course saved as draft', 'success');
-      navigate('/teacher/my-courses');
-    } catch (error: any) {
-      showToast(error?.response?.data?.message || 'Failed to save draft', 'error');
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const handlePublish = () => saveCourse(true);
+  const handleSaveDraft = () => saveCourse(false);
   // ─────────────────────────────────────────────────────────────────────────
 
   const totalLessons = modules.reduce((sum, m) => sum + m.lessons.length, 0);
@@ -248,7 +220,7 @@ const CreateCourse: React.FC = () => {
             Save Draft
           </Button>
           <Button onClick={handlePublish} disabled={isSaving}>
-            {isSaving ? 'Publishing...' : <><Save className="w-4 h-4" /> Submit for Approval</>}
+            {isSaving ? 'Saving...' : <><Save className="w-4 h-4" /> Save & Prepare Submission</>}
           </Button>
         </div>
       </div>
@@ -404,6 +376,8 @@ const CreateCourse: React.FC = () => {
             </div>
           </div>
           <Input label="Duration" placeholder="e.g., 10:00" value={lessonDuration} onChange={(e) => setLessonDuration(e.target.value)} />
+          {lessonType==='video'?<div className="space-y-2"><label className="block text-sm font-medium">Video file (MP4/WebM, max 500 MB)</label><input type="file" accept="video/mp4,video/webm" onChange={e=>{const f=e.target.files?.[0];if(f&&f.size<=500*1024*1024){setLessonFile(f);setLessonUrl('');}else if(f)showToast('Maximum video size is 500 MB','error');}}/>{lessonFile&&<p className="text-xs">{lessonFile.name} <button type="button" onClick={()=>setLessonFile(null)}>Remove</button></p>}<Input label="Or direct HTTPS video URL" value={lessonUrl} onChange={e=>{setLessonUrl(e.target.value);setLessonFile(null);}}/></div>:<textarea className="w-full border rounded p-3" placeholder="Lesson notes" value={lessonText} onChange={e=>setLessonText(e.target.value)}/>}
+          <p className="text-xs text-gray-500">Attachments are uploaded when the course is saved. An outline without content can remain a draft.</p>
           <div className="flex gap-3 pt-4">
             <Button className="flex-1" onClick={saveLesson}>{editingLesson ? 'Save Changes' : 'Add Lesson'}</Button>
             <Button variant="secondary" onClick={() => { setShowLessonModal(false); setEditingLesson(null); }}>Cancel</Button>

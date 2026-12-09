@@ -22,6 +22,7 @@ export const getAdminStudentsApi = async (params?: {
     page?: number;
     limit?: number;
     search?: string;
+    status?: string;
 }) => {
     const res = await axiosInstance.get("/admin/students", { params });
     return res.data;
@@ -31,6 +32,7 @@ export const getAdminTeachersApi = async (params?: {
     page?: number;
     limit?: number;
     search?: string;
+    status?: string;
 }) => {
     const res = await axiosInstance.get("/admin/teachers", { params });
     return res.data;
@@ -47,7 +49,9 @@ export const createTeacherByAdminApi = async (data: {
     password: string;
     phone?: string;
     specialization?: string;
+    bio?: string;
 }) => {
     const res = await axiosInstance.post("/admin/create-teacher", data);
     return res.data;
 };
+export const createStudentByAdminApi = async (data: { name: string; email: string; password: string; phone?: string; grade?: string }) => (await axiosInstance.post("/admin/create-student", data)).data;

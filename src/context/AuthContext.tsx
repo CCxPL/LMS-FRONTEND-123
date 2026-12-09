@@ -49,8 +49,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.location.href = '/login';
     };
 
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'accessToken' && !event.newValue) {
+        setUser(null); setIsAuthenticated(false); disconnectSocket();
+      }
+      if (event.key === 'lms_auth_user' && event.newValue && event.oldValue) {
+        try { if (JSON.parse(event.newValue).id !== JSON.parse(event.oldValue).id) window.location.reload(); } catch { window.location.reload(); }
+      }
+    };
     window.addEventListener('session-replaced', handleSessionReplaced);
-    return () => window.removeEventListener('session-replaced', handleSessionReplaced);
+    window.addEventListener('storage', onStorage);
+    return () => { window.removeEventListener('session-replaced', handleSessionReplaced); window.removeEventListener('storage', onStorage); };
   }, [showToast]);
 
   const login = useCallback(async (credentials: LoginCredentials) => {
@@ -73,8 +82,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDeviceConflict(true);
         throw error; // Login.tsx bhi sun sake
       }
-      const message = error instanceof Error ? error.message : 'Login failed';
-      showToast(message, 'error');
+      // Login page displays the backend's friendly error inline.
       throw error;
     } finally {
       setIsLoading(false);
@@ -94,7 +102,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       connectSocket(loggedUser.id);
       showToast(`Welcome back, ${loggedUser.name}!`, 'success');
     } catch (error) {
-      showToast('Force login failed. Please try again.', 'error');
       throw error;
     } finally {
       setIsLoading(false);
@@ -130,6 +137,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     disconnectSocket();
     showToast('Logged out successfully', 'info');
   }, [showToast]);
+
+  // Keep the connection tied to the authenticated session, not the current route.
+  useEffect(() => {
+    if (!user?.id || !isAuthenticated) return;
+    connectSocket(user.id);
+  }, [user?.id, isAuthenticated]);
 
   const changePassword = useCallback(async (
     oldPassword: string,

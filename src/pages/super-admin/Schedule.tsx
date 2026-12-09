@@ -1,17 +1,7 @@
+import { localDateKey } from '../../utils/eventHelpers';
 import React, { useState } from 'react';
-import {
-  Calendar,
-  AlertTriangle,
-  Download,
-  RefreshCw,
-  BarChart3,
-  Clock,
-  Filter,
-  Repeat
-} from 'lucide-react';
+import { Calendar, AlertTriangle, Download, RefreshCw, BarChart3, Clock, Repeat } from 'lucide-react';
 import CalendarView from '../../components/calendar/CalendarView';
-import EventModal from '../../components/calendar/EventModal';
-import RecurringEventDialog from '../../components/calendar/RecurringEventDialog';
 import TeacherLateAlert from '../../components/calendar/TeacherLateAlert';
 import ClassSummaryModal from '../../components/calendar/ClassSummaryModal';
 import CourseFilter from '../../components/calendar/CourseFilter';
@@ -20,7 +10,7 @@ import { useLateDetection } from '../../hooks/useLateDetection';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import type { CalendarEvent, EventFormData, RecurringEditType } from '../../types/calendar.types';
+import type { CalendarEvent } from '../../types/calendar.types';
 import type { Notification } from '../../types/notification.types';
 import type { ClassSummary } from '../../types/attendance.types';
 
@@ -30,12 +20,7 @@ const SuperAdminSchedule: React.FC = () => {
   const [selectedSummary, setSelectedSummary] = useState<ClassSummary | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const [isEventModalOpen, setIsEventModalOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
 
-  const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
-  const [recurringAction, setRecurringAction] = useState<'EDIT' | 'DELETE'>('EDIT');
 
   const {
     events,
@@ -45,6 +30,7 @@ const SuperAdminSchedule: React.FC = () => {
     deleteEvent,
     updateRecurringEvent,
     deleteRecurringEvent,
+    refreshEvents,
   } = useCalendar();
 
   const { addNotification } = useNotifications();
@@ -63,167 +49,30 @@ const SuperAdminSchedule: React.FC = () => {
     addNotification(notification);
   }, { gracePeriodMinutes: 5 });
 
-  const handleCreateEvent = async (formData: EventFormData): Promise<boolean> => {
-    try {
-      const success = await createEvent(formData);
-      if (success) {
-        showToast(
-          formData.isRecurring ? 'Recurring events created successfully' : 'Event created successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-        setSelectedDate('');
-      }
-      return success;
-    } catch (error) {
-      showToast('Failed to create event', 'error');
-      return false;
-    }
-  };
-
-  const handleRecurringEdit = async (
-    formData: EventFormData,
-    editType: RecurringEditType,
-    eventId: string
-  ): Promise<boolean> => {
-    try {
-      const success = await updateRecurringEvent(eventId, formData, editType);
-      if (success) {
-        showToast(
-          editType === 'THIS_EVENT' ? 'Event updated successfully' : 'Events updated successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-        setEditingEvent(null);
-        setSelectedDate('');
-      }
-      return success;
-    } catch (error) {
-      showToast('Failed to update event', 'error');
-      return false;
-    }
-  };
-
-  const handleRecurringDeleteEvent = async (
-    editType: RecurringEditType,
-    eventId: string
-  ): Promise<boolean> => {
-    try {
-      const success = await deleteRecurringEvent(eventId, editType);
-      if (success) {
-        showToast(
-          editType === 'THIS_EVENT' ? 'Event deleted successfully' : 'Events deleted successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-        setEditingEvent(null);
-        setSelectedDate('');
-      }
-      return success;
-    } catch (error) {
-      showToast('Failed to delete event', 'error');
-      return false;
-    }
-  };
-
-  const handleEditEvent = (event: CalendarEvent) => {
-    setEditingEvent(event);
-    if (event.isRecurring) {
-      setRecurringAction('EDIT');
-      setRecurringDialogOpen(true);
-    } else {
-      setIsEventModalOpen(true);
-    }
-  };
-
-  const handleDeleteEvent = async () => {
-    if (!editingEvent) return;
-    try {
-      await deleteEvent(editingEvent.id);
-      showToast('Event deleted successfully', 'success');
-      setIsEventModalOpen(false);
-      setEditingEvent(null);
-      setSelectedDate('');
-    } catch (error) {
-      showToast('Failed to delete event', 'error');
-    }
-  };
-
-  const handleRecurringDialogConfirm = async (editType: RecurringEditType) => {
-    if (!editingEvent) return;
-    try {
-      if (recurringAction === 'DELETE') {
-        await deleteRecurringEvent(editingEvent.id, editType);
-        showToast(
-          editType === 'THIS_EVENT' ? 'Event deleted successfully' : 'Events deleted successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-      } else {
-        setIsEventModalOpen(true);
-      }
-    } catch (error) {
-      showToast('Operation failed', 'error');
-    }
-    setRecurringDialogOpen(false);
-  };
-
-  const handleSaveEvent = async (formData: EventFormData): Promise<boolean> => {
-    if (!editingEvent) {
-      return handleCreateEvent(formData);
-    }
-    if (!editingEvent.isRecurring) {
-      try {
-        const success = await updateEvent(editingEvent.id, formData);
-        if (success) {
-          showToast('Event updated successfully', 'success');
-          setIsEventModalOpen(false);
-          setEditingEvent(null);
-          setSelectedDate('');
-        }
-        return success;
-      } catch (error) {
-        showToast('Failed to update event', 'error');
-        return false;
-      }
-    }
-    return false;
-  };
-
-  const handleRescheduleEvent = async (eventId: string, newDate: string) => {
-    const event = events.find(e => e.id === eventId);
-    if (!event) return;
-    if (event.isRecurring) {
-      setEditingEvent(event);
-      setRecurringAction('EDIT');
-      setRecurringDialogOpen(true);
-    } else {
-      await updateEvent(eventId, { date: newDate });
-      showToast('Event rescheduled successfully', 'success');
-    }
-  };
-
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
-      setIsRefreshing(false);
-      showToast('Schedule refreshed', 'success');
-    }, 1000);
+    try { if (await refreshEvents()) showToast('Schedule refreshed', 'success'); }
+    finally { setIsRefreshing(false); }
   };
 
   const handleExportSchedule = () => {
+    const cell = (value: unknown) => {
+      let text = String(value ?? '');
+      if (/^[=+@\-\t\r\n]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
     const csv = [
       ['Title', 'Type', 'Course', 'Teacher', 'Date', 'Start Time', 'End Time', 'Recurring'].join(','),
       ...filteredEvents.map(e => [
         e.title, e.type, e.courseName, e.teacherName,
         e.date, e.startTime, e.endTime, e.isRecurring ? 'Yes' : 'No'
-      ].join(','))
+      ].map(cell).join(','))
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `schedule-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `schedule-${localDateKey()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Schedule exported successfully', 'success');
@@ -238,7 +87,7 @@ const SuperAdminSchedule: React.FC = () => {
     : events;
 
   const todayEvents = filteredEvents.filter(
-    e => e.date === new Date().toISOString().split('T')[0]
+    e => e.date === localDateKey()
   );
 
   if (loading) {
@@ -286,10 +135,6 @@ const SuperAdminSchedule: React.FC = () => {
 
       {/* Filter */}
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 text-sm text-gray-600">
-          <Filter className="w-4 h-4" />
-          <span>Filter by Course:</span>
-        </div>
         <CourseFilter
           selectedCourseId={selectedCourseId}
           onCourseChange={setSelectedCourseId}
@@ -385,11 +230,12 @@ const SuperAdminSchedule: React.FC = () => {
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <CalendarView
           events={filteredEvents}
-          onCreateEvent={handleCreateEvent}
-          onEditEvent={handleEditEvent}
-          onRescheduleEvent={handleRescheduleEvent}
-          onRecurringEdit={handleRecurringEdit}
-          onRecurringDelete={handleRecurringDeleteEvent}
+          onCreateEvent={createEvent}
+          onUpdateEvent={updateEvent}
+          onDeleteEvent={deleteEvent}
+          onRescheduleEvent={(id, date) => updateEvent(id, { date })}
+          onRecurringEdit={(data, scope, id, date) => updateRecurringEvent(id, data, scope, date)}
+          onRecurringDelete={(scope, id, date) => deleteRecurringEvent(id, scope, date)}
         />
       </div>
 
@@ -438,43 +284,6 @@ const SuperAdminSchedule: React.FC = () => {
             })}
           </div>
         </div>
-      )}
-
-      {/* Event Modal */}
-      {isEventModalOpen && (
-        <EventModal
-          event={editingEvent || undefined}
-          date={selectedDate || new Date().toISOString().split('T')[0]}
-          onClose={() => {
-            setIsEventModalOpen(false);
-            setEditingEvent(null);
-            setSelectedDate('');
-          }}
-          onSave={handleSaveEvent}
-          onDelete={editingEvent && !editingEvent.isRecurring ? handleDeleteEvent : undefined}
-          onRecurringEdit={editingEvent?.isRecurring
-            ? (formData, editType) => handleRecurringEdit(formData, editType, editingEvent.id)
-            : undefined
-          }
-          onRecurringDelete={editingEvent?.isRecurring
-            ? (editType) => handleRecurringDeleteEvent(editType, editingEvent.id)
-            : undefined
-          }
-        />
-      )}
-
-      {/* Recurring Event Dialog */}
-      {editingEvent && (
-        <RecurringEventDialog
-          isOpen={recurringDialogOpen}
-          event={editingEvent}
-          actionType={recurringAction}
-          onConfirm={handleRecurringDialogConfirm}
-          onCancel={() => {
-            setRecurringDialogOpen(false);
-            setEditingEvent(null);
-          }}
-        />
       )}
 
       {/* Summary Modal */}

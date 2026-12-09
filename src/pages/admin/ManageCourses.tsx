@@ -1,3 +1,4 @@
+import { courseStatus, enrollmentCount } from '../../utils/courseStatus';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   Search, Check, X, Eye, BookOpen, Users, Clock,
@@ -23,7 +24,7 @@ const ManageCourses: React.FC = () => {
   const [showPreview, setShowPreview] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
     id: string;
-    action: 'approve' | 'reject' | 'archive' | 'delete';
+    action: 'approve' | 'reject' | 'archive' | 'restore' | 'delete';
     course?: any;
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -51,13 +52,7 @@ const ManageCourses: React.FC = () => {
     showToast('Courses refreshed', 'success');
   };
 
-  const getStatus = (c: any) => {
-    if (c.isArchived) return 'archived';
-    if (c.isRejected) return 'rejected';
-    if (c.isPublished && c.isApproved) return 'published';
-    if (!c.isApproved) return 'pending';
-    return 'draft';
-  };
+  const getStatus = courseStatus;
 
   const getAvgRating = (c: any) => {
     if (!c.reviews || c.reviews.length === 0) return null;
@@ -68,35 +63,20 @@ const ManageCourses: React.FC = () => {
     const course = courses.find(c => (c._id || c.id) === id);
     if (!course) return;
     try {
-      if (action === 'approve') {
-        await approveCourseApi(id);
-        setCourses(prev => prev.map(c =>
-          (c._id || c.id) === id
-            ? { ...c, isPublished: true, isApproved: true, isRejected: false, rejectionReason: '' }
-            : c
-        ));
-        showToast(`"${course.title}" approved!`, 'success');
-      } else if (action === 'reject') {
-        await rejectCourseApi(id);
-        setCourses(prev => prev.map(c =>
-          (c._id || c.id) === id
-            ? { ...c, isPublished: false, isApproved: false, isRejected: true }
-            : c
-        ));
-        showToast(`"${course.title}" rejected.`, 'info');
-      } else if (action === 'archive') {
-        await updateCourseApi(id, { isPublished: false, isArchived: true });
-        setCourses(prev => prev.map(c =>
-          (c._id || c.id) === id ? { ...c, isPublished: false, isArchived: true } : c
-        ));
-        showToast(`"${course.title}" archived.`, 'info');
-      } else if (action === 'delete') {
-        await deleteCourseApi(id);
-        setCourses(prev => prev.filter(c => (c._id || c.id) !== id));
-        showToast(`"${course.title}" deleted.`, 'info');
+      if (action === 'approve') await approveCourseApi(id);
+      else if (action === 'reject') {
+        const reason = window.prompt('Reason for rejection:', '');
+        if (reason === null) return;
+        if (!reason.trim()) { showToast('Enter a rejection reason','error'); return; }
+        await rejectCourseApi(id, reason.trim());
       }
-    } catch {
-      showToast(`Failed to ${action} course`, 'error');
+      else if (action === 'archive') await updateCourseApi(id, {status:'ARCHIVED'});
+      else if (action === 'restore') await updateCourseApi(id, {status:'DRAFT'});
+      else if (action === 'delete') await deleteCourseApi(id);
+      await loadCourses();
+      showToast(`Course action completed: ${action}`, 'success');
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || `Failed to ${action} course`, 'error');
     }
     setConfirmAction(null);
   };
@@ -131,7 +111,7 @@ const ManageCourses: React.FC = () => {
         c.category || '',
         c.level || 'N/A',
         getStatus(c),
-        c.enrolledStudents?.length || 0,
+        enrollmentCount(c),
         getAvgRating(c) || 'N/A',
       ].join(','))
     ].join('\n');
@@ -285,7 +265,7 @@ const ManageCourses: React.FC = () => {
                       </td>
                       <td className="px-4 py-4 text-center">
                         <span className="text-sm font-bold text-gray-900">
-                          {course.enrolledStudents?.length || 0}
+                          {enrollmentCount(course)}
                         </span>
                       </td>
                       <td className="px-4 py-4 text-center">
@@ -341,9 +321,10 @@ const ManageCourses: React.FC = () => {
                             <Eye className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => setConfirmAction({ id, action: 'archive', course })}
+                            disabled={status !== 'published' && status !== 'archived'}
+                            onClick={() => setConfirmAction({ id, action: status === 'archived' ? 'restore' : 'archive', course })}
                             className="p-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200"
-                            title="Archive"
+                            title={status === 'archived' ? 'Restore to draft' : 'Archive'}
                           >
                             <Archive className="w-4 h-4" />
                           </button>
@@ -377,7 +358,7 @@ const ManageCourses: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-gray-50 rounded-xl p-3 text-center">
                 <Users className="w-5 h-5 text-gray-500 mx-auto mb-1" />
-                <p className="text-lg font-bold">{selectedCourse.enrolledStudents?.length || 0}</p>
+                <p className="text-lg font-bold">{enrollmentCount(selectedCourse)}</p>
                 <p className="text-xs text-gray-500">Students</p>
               </div>
               <div className="bg-gray-50 rounded-xl p-3 text-center">

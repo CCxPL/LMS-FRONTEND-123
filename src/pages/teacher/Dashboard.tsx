@@ -49,7 +49,7 @@ const TeacherDashboard: React.FC = () => {
     { title: 'My Courses', value: dashData?.totalCourses ?? '0', icon: <BookOpen className="w-5 h-5" />, color: 'text-blue-600 bg-blue-50', path: '/teacher/my-courses' },
     { title: 'Active Students', value: dashData?.activeStudents ?? '0', icon: <Users className="w-5 h-5" />, color: 'text-emerald-600 bg-emerald-50', path: '/teacher/my-students' },
     { title: 'Assignments', value: `${dashData?.totalAssignments ?? 0} Total`, icon: <ClipboardList className="w-5 h-5" />, color: 'text-amber-600 bg-amber-50', path: '/teacher/assignments' },
-    { title: 'Instructor Rating', value: dashData?.averageRating ?? '0.0', icon: <Star className="w-5 h-5" />, color: 'text-purple-600 bg-purple-50', path: '/teacher/feedback' },
+    { title: 'Instructor Rating', value: dashData?.averageRating ?? 'Not rated', icon: <Star className="w-5 h-5" />, color: 'text-purple-600 bg-purple-50', path: '/teacher/feedback' },
   ];
 
   const recentSubmissions = dashData?.recentSubmissions ?? [];

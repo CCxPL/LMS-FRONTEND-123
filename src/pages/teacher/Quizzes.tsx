@@ -9,7 +9,7 @@ import Loader from '../../components/common/Loader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../context/ToastContext';
 import { useNavigate } from 'react-router-dom';
-import { getQuizzesByCourseApi, deleteQuizApi, createQuizApi } from '../../api/quizApi';
+import { getQuizzesByCourseApi, deleteQuizApi, createQuizApi, updateQuizApi } from '../../api/quizApi';
 import { getTeacherCoursesApi } from '../../api/teacherApi';
 
 const TeacherQuizzes: React.FC = () => {
@@ -230,7 +230,8 @@ const TeacherQuizzes: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {!quiz.isPublished && <Button size="sm" disabled={isDuplicating} onClick={async()=>{if(!window.confirm('Publish this quiz for enrolled students?'))return;setIsDuplicating(true);try{await updateQuizApi(quiz.id||quiz._id,{isPublished:true});await loadQuizzes();showToast('Quiz published','success');}catch(e:any){showToast(e?.response?.data?.message||'Unable to publish quiz','error');}finally{setIsDuplicating(false);}}}>Publish</Button>}
                 <Button variant="outline" size="sm" className="flex-1" onClick={() => setViewQuiz(quiz)}>
                   <Eye className="w-4 h-4" /> View
                 </Button>

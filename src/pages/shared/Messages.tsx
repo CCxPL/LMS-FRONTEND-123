@@ -9,7 +9,8 @@ import Input from '../../components/ui/Input';
 import Loader from '../../components/common/Loader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { messageApi } from '../../api/messageApi';
-import { getSocket, joinRoom, leaveRoom, requestOnlineUsers, onSocketReady } from '../../services/socketService';
+import { onSocketReady } from '../../services/socketService';
+import type { Socket } from 'socket.io-client';
 
 const Messages: React.FC = () => {
   const { user } = useAuth();
@@ -22,15 +23,6 @@ const Messages: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
 
-  const [localReadIds, setLocalReadIds] = useState<Set<string>>(() => {
-    try {
-      const stored = sessionStorage.getItem('readMessageIds');
-      return stored ? new Set(JSON.parse(stored)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
-
   const [activeTab, setActiveTab] = useState<'inbox' | 'sent'>('inbox');
   const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [showCompose, setShowCompose] = useState(false);
@@ -40,96 +32,44 @@ const Messages: React.FC = () => {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [replyText, setReplyText] = useState('');
+  const sendingRef=useRef(false);
+  const replyingRef=useRef(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const prevSelectedMsgId = useRef<string | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pendingMsgIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedMsgId, inboxMessages, sentMessages]);
 
+  const refreshVersion = useRef(0);
   const silentRefresh = useCallback(async () => {
+    const version=++refreshVersion.current;
+    const owner=localStorage.getItem('lms_auth_user');
     try {
-      const [inboxRes, sentRes] = await Promise.all([
-        messageApi.getInbox(),
-        messageApi.getSent(),
-      ]);
-      const newInbox = inboxRes.data?.messages ?? [];
-      const newSent = sentRes.data?.messages ?? [];
-
-      setLocalReadIds(prev => {
-        const next = new Set(prev);
-        newInbox.forEach((m: any) => {
-          if (m.read) {
-            next.delete(m._id);
-          }
-        });
-        sessionStorage.setItem('readMessageIds', JSON.stringify(Array.from(next))); // ✅ ADD
-        return next;
-      });
-
-      setInboxMessages(newInbox);
-      setSentMessages(newSent);
-    } catch { }
+      const [inboxRes,sentRes]=await Promise.all([messageApi.getInbox(),messageApi.getSent()]);
+      if(version!==refreshVersion.current||owner!==localStorage.getItem('lms_auth_user'))return;
+      setInboxMessages(inboxRes.data?.messages ?? []);
+      setSentMessages(sentRes.data?.messages ?? []);
+    } catch { /* Keep last successfully loaded data. */ }
   }, []);
 
   useEffect(() => {
-    loadData();
-
-    // ✅ Socket ready hone pe turant listeners lagao
-    onSocketReady(() => {
-      const socket = getSocket();
-      if (!socket) return;
-
-      requestOnlineUsers();
-
-      socket.on("users:online", (userIds: string[]) => setOnlineUsers(userIds));
-
-      socket.on("message:new", ({ message }: any) => {
-        if (
-          String(message.toId) === String(user?.id) ||
-          message.isBroadcast
-        ) {
-          setInboxMessages(prev => {
-            const exists = prev.find(m => m._id === message._id);
-            if (exists) return prev;
-            return [message, ...prev];
-          });
-        }
-      });
-
-      socket.on("message:reply", ({ messageId, message }: any) => {
-        setInboxMessages(prev => prev.map(m => m._id === messageId ? message : m));
-        setSentMessages(prev => prev.map(m => m._id === messageId ? message : m));
-        setLocalReadIds(prev => {
-          const next = new Set(prev);
-          next.delete(messageId);
-          return next;
-        });
-      });
-
-      socket.on("message:read_update", ({ messageId, message }: any) => {
-        setInboxMessages(prev => prev.map(m => m._id === messageId ? message : m));
-        setSentMessages(prev => prev.map(m => m._id === messageId ? message : m));
-      });
-    });
-
-    pollingRef.current = setInterval(silentRefresh, 5000);
-
-    return () => {
-      const s = getSocket();
-      if (s) {
-        s.off("users:online");
-        s.off("message:new");
-        s.off("message:reply");
-        s.off("message:read_update");
-      }
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
-  }, [user?.id]);
+    if(!user?.id)return;
+    void loadData();
+    let attached: Socket | null=null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh=()=>{if(timer)clearTimeout(timer);timer=setTimeout(()=>void silentRefresh(),150);};
+    const presence=(ids:string[])=>setOnlineUsers(ids);
+    const connected=()=>{attached?.emit('users:get_online');refresh();};
+    const disconnected=()=>setOnlineUsers([]);
+    const detach=()=>{attached?.off('users:online',presence);attached?.off('message:changed',refresh);attached?.off('connect',connected);attached?.off('disconnect',disconnected);};
+    const cancel=onSocketReady(s=>{detach();attached=s;s.on('users:online',presence);s.on('message:changed',refresh);s.on('connect',connected);s.on('disconnect',disconnected);if(s.connected)connected();});
+    const poll=setInterval(()=>{if(!attached?.connected&&document.visibilityState==='visible')void silentRefresh();},10000);
+    const onFocus=()=>void silentRefresh();window.addEventListener('focus',onFocus);
+    return ()=>{cancel();detach();clearInterval(poll);if(timer)clearTimeout(timer);window.removeEventListener('focus',onFocus);++refreshVersion.current;};
+  },[user?.id,silentRefresh]);
 
   // ✅ URL se msgId capture karo — turant ref mein store karo
   useEffect(() => {
@@ -162,23 +102,21 @@ const Messages: React.FC = () => {
     }
   }, [inboxMessages, sentMessages]);
 
-  useEffect(() => {
-    if (prevSelectedMsgId.current) leaveRoom(prevSelectedMsgId.current);
-    if (selectedMsgId) joinRoom(selectedMsgId);
-    prevSelectedMsgId.current = selectedMsgId;
-  }, [selectedMsgId]);
-
   const loadData = async () => {
+    const owner=localStorage.getItem('lms_auth_user');
+    const version=++refreshVersion.current;
     try {
       const [inboxRes, sentRes, usersRes] = await Promise.all([
         messageApi.getInbox(),
         messageApi.getSent(),
         messageApi.getUsers(),
       ]);
+      if(owner!==localStorage.getItem('lms_auth_user'))return;
+      setUsers(usersRes.data?.users ?? []);
+      if(version!==refreshVersion.current)return;
       const inbox = inboxRes.data?.messages ?? [];
       setInboxMessages(inbox);
       setSentMessages(sentRes.data?.messages ?? []);
-      setUsers(usersRes.data?.users ?? []);
 
       if (pendingMsgIdRef.current) {
         const msgId = pendingMsgIdRef.current;
@@ -206,7 +144,6 @@ const Messages: React.FC = () => {
 
   const getAvatar = (name: string) => name?.charAt(0)?.toUpperCase() || '?';
   const getContactName = (msg: any) => activeTab === 'inbox' ? msg.fromName : msg.toName;
-  const getContactKey = (msg: any) => activeTab === 'inbox' ? msg.fromId : msg.toId;
   const getContactId = (msg: any) => activeTab === 'inbox' ? msg.fromId : msg.toId;
 
   const getLastMessage = (msg: any) => {
@@ -219,7 +156,6 @@ const Messages: React.FC = () => {
 
   // ✅ Inbox unread count — sirf jo messages maine nahi bheje aur nahi padhe
   const getUnreadCount = (msg: any): number => {
-    if (localReadIds.has(msg._id)) return 0;
     // ✅ Main message unread — sirf agar maine nahi bheja
     if (!msg.read && String(msg.fromId).trim() !== String(user?.id).trim()) return 1;
     // ✅ Unread replies — sirf jo dusre ne bheje
@@ -234,7 +170,6 @@ const Messages: React.FC = () => {
   // ✅ Sent unread count — SIRF replies jo dusre ne ki aur maine nahi padhi
   // Main message ka count KABHI nahi — vo maine khud bheja tha
   const getSentUnreadCount = (msg: any): number => {
-    if (localReadIds.has(msg._id)) return 0;
     // ✅ Sirf wo replies jo kisi aur ne ki aur maine nahi padhi
     const unreadReplies = (msg.replies ?? []).filter(
       (r: any) =>
@@ -257,26 +192,13 @@ const Messages: React.FC = () => {
       )
       : currentMessages;
 
-    const grouped = new Map<string, any>();
-    msgs.forEach(m => {
-      const key = getContactKey(m);
-      if (!grouped.has(key)) grouped.set(key, m);
-    });
-
-    return Array.from(grouped.values());
+    return msgs;
   }, [currentMessages, searchTerm, activeTab]);
 
   const selectedMessage = currentMessages.find(m => m._id === selectedMsgId);
 
   const handleSelectMessage = async (id: string) => {
     setSelectedMsgId(id);
-    setLocalReadIds(prev => {
-      const next = new Set(prev);
-      next.add(id);
-      sessionStorage.setItem('readMessageIds', JSON.stringify(Array.from(next))); // ✅ ADD
-      return next;
-    });
-
     try {
       await messageApi.markRead(id);
 
@@ -301,7 +223,7 @@ const Messages: React.FC = () => {
         }))
       } : m));
 
-    } catch { }
+    } catch { showToast('Failed to mark message as read','error'); }
   };
 
   const handleSend = async () => {
@@ -309,22 +231,24 @@ const Messages: React.FC = () => {
       showToast('Please fill all fields', 'error');
       return;
     }
+    if(sendingRef.current)return; sendingRef.current=true;
     try {
       const res = await messageApi.sendMessage({ toId, subject, body });
       const newMsg = res.data?.message;
-      setSentMessages(prev => [newMsg, ...prev]);
+      setSentMessages(prev => newMsg ? [newMsg, ...prev.filter(m=>m._id!==newMsg._id)] : prev);
       showToast('Message sent successfully', 'success');
       setShowCompose(false);
       setToId(''); setSubject(''); setBody('');
       setActiveTab('sent');
-      setSelectedMsgId(newMsg?._id);
+      setSelectedMsgId(newMsg?._id ?? null);
     } catch {
       showToast('Failed to send message', 'error');
-    }
+    } finally {sendingRef.current=false;}
   };
 
   const handleReply = async () => {
-    if (!replyText || !selectedMsgId) return;
+    if (!replyText.trim() || !selectedMsgId || replyingRef.current) return;
+    replyingRef.current=true;
     try {
       const res = await messageApi.replyMessage(selectedMsgId, replyText);
       const updatedMsg = res.data?.message;
@@ -333,11 +257,10 @@ const Messages: React.FC = () => {
       } else {
         setSentMessages(prev => prev.map(m => m._id === selectedMsgId ? updatedMsg : m));
       }
-      setLocalReadIds(prev => new Set(prev).add(selectedMsgId));
       setReplyText('');
     } catch {
       showToast('Failed to send reply', 'error');
-    }
+    } finally {replyingRef.current=false;}
   };
 
   const handleDelete = async () => {
@@ -536,12 +459,12 @@ const Messages: React.FC = () => {
                   <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full truncate max-w-[140px]">
                     {selectedMessage.subject}
                   </span>
-                  <button
+                  {String(selectedMessage.fromId) === String(user?.id) && <button
                     onClick={() => setShowDeleteConfirm(selectedMessage._id)}
                     className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>}
                 </div>
               </div>
 

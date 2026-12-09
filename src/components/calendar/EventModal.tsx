@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Trash2, Link, FileText, Calendar, BookOpen, Repeat } from 'lucide-react';
 import type {
   EventFormData,
@@ -8,6 +8,7 @@ import type {
   EventType,
   RecurringEditType,
 } from '../../types/calendar.types';
+import { localDateKey } from '../../utils/eventHelpers';
 import { useAuth } from '../../hooks/useAuth';
 import RecurringEventDialog from './RecurringEventDialog';
 import axiosInstance from '../../api/axiosInstance';
@@ -16,14 +17,14 @@ interface EventModalProps {
   event?: CalendarEvent;
   date?: string;
   onClose: () => void;
-  onSave: (formData: EventFormData) => void;
-  onDelete?: () => void;
-  onRecurringEdit?: (formData: EventFormData, editType: RecurringEditType, eventId: string) => void;
+  onSave: (formData: EventFormData) => Promise<boolean>;
+  onDelete?: () => Promise<boolean>;
+  onRecurringEdit?: (formData: EventFormData, editType: RecurringEditType, eventId: string) => Promise<boolean>;
   onRecurringDelete?: (
     editType: RecurringEditType,
     eventId: string,
     date: string
-  ) => void;
+  ) => Promise<boolean>;
 }
 
 const EventModal: React.FC<EventModalProps> = ({
@@ -41,11 +42,7 @@ const EventModal: React.FC<EventModalProps> = ({
   useEffect(() => {
     const fetchCourses = async () => {
       try {
-        let url = '/courses';
-        if (user?.role === 'teacher') {
-          url = '/courses?teacher=' + user.id;
-        }
-        const res = await axiosInstance.get(url);
+        const res = await axiosInstance.get('/events/courses');
         const data = res.data?.data?.courses || [];
         setAvailableCourses(
           data.map((c: any) => ({
@@ -72,7 +69,7 @@ const EventModal: React.FC<EventModalProps> = ({
   };
 
   const startTime = parse24To12(event?.startTime);
-  const endTime = parse24To12(event?.endTime);
+  const endTime = parse24To12(event?.endTime || '10:00');
 
   const [formData, setFormData] = useState<{
     title: string;
@@ -106,13 +103,22 @@ const EventModal: React.FC<EventModalProps> = ({
     recurrenceInterval: event?.recurrenceRule?.interval || 1,
     daysOfWeek:
       event?.recurrenceRule?.daysOfWeek || [
-        new Date(date || new Date().toISOString().split('T')[0]).getDay(),
+        new Date((date || localDateKey())+'T00:00:00').getDay(),
       ],
     endType: event?.recurrenceRule?.endType || 'AFTER_COUNT',
     endAfterCount: event?.recurrenceRule?.endAfterCount || 10,
     endDate: event?.recurrenceRule?.endDate || '',
   });
 
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<boolean>) => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true);
+    try { if (await action()) onClose(); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+  const close = () => { if (!busyRef.current) onClose(); };
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRecurrenceOptions, setShowRecurrenceOptions] = useState(event?.isRecurring || false);
   const [showRecurringDialog, setShowRecurringDialog] = useState(false);
@@ -129,6 +135,7 @@ const EventModal: React.FC<EventModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (busyRef.current) return;
 
     if (!formData.title.trim()) {
       alert('Please enter event title');
@@ -190,7 +197,7 @@ const EventModal: React.FC<EventModalProps> = ({
       setRecurringActionType('EDIT');
       setShowRecurringDialog(true);
     } else {
-      onSave(eventData);
+      void run(() => onSave(eventData));
     }
   };
 
@@ -206,25 +213,20 @@ const EventModal: React.FC<EventModalProps> = ({
 
   // ✅ FIXED: editType properly pass ho raha hai + onClose call ho raha hai
   const handleRecurringConfirm = async (editType: RecurringEditType) => {
+    if (!event || busyRef.current) return;
     setShowRecurringDialog(false);
-
-    const occurrenceDate = date || event?.date || '';
-
-    if (recurringActionType === 'EDIT' && pendingFormData && onRecurringEdit && event) {
-      await onRecurringEdit(pendingFormData, editType, event.id);
-      onClose();
-    } else if (recurringActionType === 'DELETE' && onRecurringDelete && event) {
-      await onRecurringDelete(editType, event.id, occurrenceDate);
-      onClose();
+    if (recurringActionType === 'EDIT' && pendingFormData && onRecurringEdit) {
+      await run(() => onRecurringEdit(pendingFormData, editType, event.id));
+    } else if (recurringActionType === 'DELETE' && onRecurringDelete) {
+      await run(() => onRecurringDelete(editType, event.id, date || event.date));
     }
-
     setPendingFormData(null);
   };
 
   return (
     <>
       <div className="fixed inset-0 z-50 overflow-y-auto">
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={close} />
 
         <div className="flex min-h-full items-center justify-center p-4">
           <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl">
@@ -233,7 +235,7 @@ const EventModal: React.FC<EventModalProps> = ({
                 {event ? 'Edit Event' : 'Create New Event'}
               </h2>
               <button
-                onClick={onClose}
+                onClick={close}
                 className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
               >
                 <X className="w-5 h-5 text-gray-500" />
@@ -516,7 +518,7 @@ const EventModal: React.FC<EventModalProps> = ({
               </div>
 
               {/* Recurring Event Section */}
-              <div className="border border-gray-200 rounded-lg overflow-hidden">
+              {!event && <div className="border border-gray-200 rounded-lg overflow-hidden">
                 <div
                   className="flex items-center justify-between px-4 py-3 bg-gray-50 cursor-pointer hover:bg-gray-100 transition"
                   onClick={() => {
@@ -609,16 +611,6 @@ const EventModal: React.FC<EventModalProps> = ({
                         Ends
                       </label>
                       <div className="space-y-2">
-                        <label className="flex items-center gap-3">
-                          <input
-                            type="radio"
-                            name="endType"
-                            checked={formData.endType === 'NEVER'}
-                            onChange={() => setFormData({ ...formData, endType: 'NEVER' })}
-                            className="w-4 h-4 text-gray-900"
-                          />
-                          <span className="text-sm text-gray-700">Never</span>
-                        </label>
 
                         <label className="flex items-center gap-3">
                           <input
@@ -673,16 +665,19 @@ const EventModal: React.FC<EventModalProps> = ({
                 )}
               </div>
 
+              }
+              {event?.isRecurring && <p className="text-sm text-gray-600">Edit this occurrence or this and following occurrences. Repeat frequency is fixed for this series.</p>}
               {/* Delete Confirmation */}
               {showDeleteConfirm && (
                 <div className="bg-red-50 border-2 border-red-200 rounded-xl p-4">
                   <p className="text-sm text-red-700 font-medium mb-3">
-                    ⚠️ Delete this event permanently?
+                    ⚠️ Remove this event from the schedule?
                   </p>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={onDelete}
+                      disabled={busy}
+                      onClick={() => { if (onDelete) void run(onDelete); }}
                       className="px-4 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-700 transition"
                     >
                       Yes, Delete
@@ -703,6 +698,7 @@ const EventModal: React.FC<EventModalProps> = ({
                 {event && (onDelete || onRecurringDelete) && !showDeleteConfirm ? (
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={handleDeleteClick}
                     className="flex items-center gap-2 px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg font-semibold transition"
                   >
@@ -716,16 +712,17 @@ const EventModal: React.FC<EventModalProps> = ({
                 <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={close}
                     className="px-6 py-2.5 bg-gray-100 text-gray-700 font-semibold rounded-lg hover:bg-gray-200 transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
+                    disabled={busy}
                     className="px-6 py-2.5 bg-black text-white font-semibold rounded-lg hover:bg-gray-800 transition"
                   >
-                    {event ? 'Update Event' : 'Create Event'}
+                    {busy ? 'Saving...' : event ? 'Update Event' : 'Create Event'}
                   </button>
                 </div>
               </div>

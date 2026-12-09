@@ -1,4 +1,8 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { updateUserApi } from '../../api/userApi';
+import { parseUserCsv, parseUserPdfLines, validateImportRows, csvCell, type ImportUser } from '../../utils/userImport';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Search, Filter, MoreVertical, Eye, Pencil, Trash2, UserCheck, UserX, Shield, Download, UploadCloud, FileText, Check, RefreshCw } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
@@ -12,14 +16,6 @@ import type { UserRole } from '../../types/auth.types';
 import { useToast } from '../../context/ToastContext';
 import { getSuperAdminUsersApi, removeUserApi, changeUserRoleApi, toggleUserStatusApi } from '../../api/superadminApi';
 import { userService } from '../../services/userService';
-import * as pdfjsLib from 'pdfjs-dist';
-
-// ✅ WORKER FIX
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
-
 const ManageUsers: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -30,14 +26,17 @@ const ManageUsers: React.FC = () => {
   const [viewUser, setViewUser] = useState<User | null>(null);
   const [editUser, setEditUser] = useState<User | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, maxHeight: 240 });
+  const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{ user: User; type: 'delete' | 'toggle' | 'role-change'; newRole?: string } | null>(null);
 
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState<string>('');
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [importResult, setImportResult] = useState<{ added: number; skipped: number; failed: number; results: { row:number; email:string; state:string; reason:string }[] } | null>(null);
   const [isImporting, setIsImporting] = useState(false);
-  const [importedData, setImportedData] = useState<any[] | null>(null);
+  const [importedData, setImportedData] = useState<ImportUser[] | null>(null);
   const [newlyAddedEmails, setNewlyAddedEmails] = useState<string[]>([]);
 
   const [formData, setFormData] = useState({
@@ -54,15 +53,25 @@ const ManageUsers: React.FC = () => {
   useEffect(() => {
     const handleClick = () => setActiveDropdown(null);
     document.addEventListener('click', handleClick);
-    return () => document.removeEventListener('click', handleClick);
+    const onScroll = (e: Event) => { if (!(e.target instanceof Element && e.target.closest('[data-user-menu]'))) handleClick(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClick(); };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', handleClick);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('click', handleClick); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', handleClick); document.removeEventListener('keydown', onKey); };
   }, []);
 
   // ─── TERA API LOGIC ───────────────────────────────────────────────────────
   const loadUsers = async () => {
     try {
       setIsLoading(true);
-      const res = await getSuperAdminUsersApi({ limit: 100 });
-      const mapped = (res.data.users || []).map((u: any): User => ({
+      const res = await getSuperAdminUsersApi({ limit: 100, page: 1 });
+      const all = [...(res.data.users || [])];
+      for (let page = 2; page <= (res.data.pagination?.pages || 1); page++) {
+        const next = await getSuperAdminUsersApi({ limit: 100, page });
+        all.push(...(next.data.users || []));
+      }
+      const mapped = all.map((u: any): User => ({
         id: u._id,
         name: u.name,
         email: u.email,
@@ -84,7 +93,7 @@ const ManageUsers: React.FC = () => {
   const handleToggleStatus = async () => {
     if (!confirmAction) return;
     try {
-      await toggleUserStatusApi(confirmAction.user.id);
+      await toggleUserStatusApi(confirmAction.user.id, confirmAction.user.status !== 'active');
       setUsers(prev => prev.map(u =>
         u.id === confirmAction.user.id
           ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' }
@@ -132,47 +141,35 @@ const ManageUsers: React.FC = () => {
   };
 
   const handleBulkAction = async () => {
-    if (!bulkAction || selectedUsers.length === 0) {
-      showToast('Please select users and an action', 'error');
-      return;
-    }
-    if (bulkAction === 'delete') {
-      for (const id of selectedUsers) {
-        await removeUserApi(id).catch(() => { });
-      }
-      setUsers(prev => prev.filter(u => !selectedUsers.includes(u.id)));
-      showToast(`${selectedUsers.length} user(s) deleted`, 'success');
-    } else if (bulkAction === 'suspend') {
-      for (const id of selectedUsers) {
-        await toggleUserStatusApi(id).catch(() => { });
-      }
-      setUsers(prev => prev.map(u => selectedUsers.includes(u.id) ? { ...u, status: 'suspended' } : u));
-      showToast(`${selectedUsers.length} user(s) suspended`, 'success');
-    } else if (bulkAction === 'activate') {
-      for (const id of selectedUsers) {
-        await toggleUserStatusApi(id).catch(() => { });
-      }
-      setUsers(prev => prev.map(u => selectedUsers.includes(u.id) ? { ...u, status: 'active' } : u));
-      showToast(`${selectedUsers.length} user(s) activated`, 'success');
-    }
-    setSelectedUsers([]);
-    setBulkAction('');
-  };
-
-  const confirmImport = async () => {
-    if (!importedData || importedData.length === 0) return;
+    if (busy || !bulkAction || !selectedUsers.length) return;
+    if (!window.confirm(`Apply ${bulkAction} to ${selectedUsers.length} selected users?`)) return;
+    setBusy(true);
+    let completed = 0, failed = 0;
     try {
-      showToast(`Importing ${importedData.length} users...`, 'info');
-      await userService.importBulkUsers(importedData);
-      const newEmails = importedData.map(u => u.email);
-      setNewlyAddedEmails(prev => [...prev, ...newEmails]);
+      for (const id of selectedUsers) {
+        try {
+          if (bulkAction === 'delete') await removeUserApi(id);
+          else await toggleUserStatusApi(id, bulkAction === 'activate');
+          completed++;
+        } catch { failed++; }
+      }
       await loadUsers();
-      showToast(`Successfully imported ${importedData.length} users`, 'success');
-    } catch (error) {
-      console.error('Import failed:', error);
-      showToast('Import failed', 'error');
-    }
-    setImportedData(null);
+      showToast(`${completed} completed, ${failed} failed`, failed ? 'error' : 'success');
+      setSelectedUsers([]); setBulkAction('');
+    } finally { setBusy(false); }
+  };
+  const confirmImport = async () => {
+    if (busy || !importedData?.length) return;
+    setBusy(true);
+    try {
+      const result = await userService.importBulkUsers(importedData);
+      setImportResult(result);
+      setNewlyAddedEmails(result.results.filter((r: { state: string }) => r.state === 'created').map((r: { email: string }) => r.email));
+      setImportedData(null);
+      await loadUsers();
+      showToast(`Created ${result.added}, skipped ${result.skipped}, failed ${result.failed}`, result.failed ? 'error' : 'success');
+    } catch { showToast('Import failed. Check users before retrying.', 'error'); }
+    finally { setBusy(false); }
   };
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -185,19 +182,18 @@ const ManageUsers: React.FC = () => {
     return matchesSearch && matchesRole && matchesStatus;
   });
 
-  const handleEditUser = (e: React.FormEvent) => {
+  const handleEditUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editUser) return;
-    setUsers(prev => prev.map(u =>
-      u.id === editUser.id
-        ? { ...u, ...formData, status: formData.status as 'active' | 'inactive' | 'suspended' | 'pending' }
-        : u
-    ));
-    showToast('User updated successfully', 'success');
-    setEditUser(null);
-    resetForm();
+    if (!editUser || busy) return;
+    setBusy(true);
+    try {
+      await updateUserApi(editUser.id, { name: formData.name.trim(), email: formData.email.trim(), ...(editUser.role !== 'super-admin' ? { isActive: formData.status === 'active' } : {}) });
+      await loadUsers();
+      showToast('User updated successfully', 'success');
+      setEditUser(null); resetForm();
+    } catch { showToast('Failed to update user. Check the email and try again.', 'error'); }
+    finally { setBusy(false); }
   };
-
   const openEditModal = (user: User) => {
     setFormData({ name: user.name, email: user.email, role: user.role as UserRole, status: user.status });
     setEditUser(user);
@@ -210,7 +206,7 @@ const ManageUsers: React.FC = () => {
   const handleExport = () => {
     const csv = [
       ['Name', 'Email', 'Role', 'Status', 'Joined', 'Last Login'].join(','),
-      ...filteredUsers.map(u => [u.name, u.email, u.role, u.status, u.createdAt, u.lastLogin || 'Never'].join(','))
+      ...filteredUsers.map(u => [u.name, u.email, u.role, u.status, u.createdAt, u.lastLogin || 'Never'].map(csvCell).join(','))
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -227,16 +223,18 @@ const ManageUsers: React.FC = () => {
   };
 
   const toggleSelectAll = () => {
-    if (selectedUsers.length === filteredUsers.length) {
+    if (filteredUsers.length && filteredUsers.every(u => selectedUsers.includes(u.id))) {
       setSelectedUsers([]);
     } else {
       setSelectedUsers(filteredUsers.map(u => u.id));
     }
   };
 
-  const handleImportClick = () => fileInputRef.current?.click();
+  const handleImportClick = () => setShowImport(true);
 
   const extractPDFData = async (file: File): Promise<{ lines: string[]; fullText: string }> => {
+    const pdfjsLib = await import('pdfjs-dist');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
     const arrayBuffer = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     const lines: string[] = [];
@@ -287,185 +285,32 @@ const ManageUsers: React.FC = () => {
       }
     }
 
+    await pdf.destroy();
     return { lines, fullText: fullText.trim() };
-  };
-
-  const parseUsersFromPDF = (lines: string[], rawFullText: string): any[] => {
-    const users: any[] = [];
-    const emailRegex = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/;
-
-    // 1. Process line by line
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) continue;
-
-      // Skip document titles and headers
-      if (/^(User Data|User Report|User Role Status Report|Users List)/i.test(line)) continue;
-      if (/\bName\b/i.test(line) && (/\bEmail\b/i.test(line) || /\bRole\b/i.test(line) || /\bStatus\b/i.test(line))) continue;
-
-      const emailMatch = line.match(emailRegex);
-
-      if (emailMatch) {
-        const email = emailMatch[1];
-        const emailIdx = line.indexOf(email);
-        const beforeEmail = line.slice(0, emailIdx).trim();
-        const afterEmail = line.slice(emailIdx + email.length).trim();
-
-        // Extract name
-        let cleanName = beforeEmail
-          .replace(/^\d+[\s.)-]+/, '')
-          .replace(/^(Edit\/Delete|View\/Edit|View|All Access)/i, '')
-          .trim();
-
-        if (!cleanName || cleanName.length < 1) {
-          cleanName = email.split('@')[0];
-        }
-
-        // Extract role
-        let role: UserRole = 'student';
-        const roleMatch = afterEmail.match(/\b(super[\s-]?admin|superadmin|admin|teacher|student)\b/i);
-        if (roleMatch) {
-          const r = roleMatch[1].toLowerCase().replace(/\s+/g, '-').replace('superadmin', 'super-admin');
-          role = r as UserRole;
-        }
-
-        // Extract status
-        let status: 'active' | 'inactive' | 'suspended' = 'active';
-        const statusMatch = afterEmail.match(/\b(active|inactive|suspended|pending)\b/i);
-        if (statusMatch) {
-          const s = statusMatch[1].toLowerCase();
-          status = s === 'suspended' ? 'suspended' : s === 'inactive' ? 'inactive' : 'active';
-        }
-
-        users.push({
-          name: cleanName,
-          email,
-          role,
-          status,
-          isAutoGenerated: false,
-        });
-      } else {
-        // Line without email (legacy format: Name Role Status Date)
-        const roleMatch = line.match(/\b(super[\s-]?admin|superadmin|admin|teacher|student)\b/i);
-        const statusMatch = line.match(/\b(active|inactive|suspended|pending)\b/i);
-
-        if (roleMatch) {
-          const roleIdx = line.search(/\b(super[\s-]?admin|superadmin|admin|teacher|student)\b/i);
-          let rawName = line.slice(0, roleIdx).trim();
-          let cleanName = rawName
-            .replace(/^\d+[\s.)-]+/, '')
-            .replace(/^(Edit\/Delete|View\/Edit|View|All Access)/i, '')
-            .replace(/[^a-zA-Z\s.]/g, '')
-            .trim();
-
-          if (cleanName.length >= 2) {
-            const r = roleMatch[1].toLowerCase().replace(/\s+/g, '-').replace('superadmin', 'super-admin');
-            const role = r as UserRole;
-            const status = statusMatch ? statusMatch[1].toLowerCase() : 'active';
-            const email = `${cleanName.toLowerCase().replace(/\s+/g, '.')}@university.com`;
-
-            users.push({
-              name: cleanName,
-              email,
-              role,
-              status,
-              isAutoGenerated: true,
-            });
-          }
-        }
-      }
-    }
-
-    // 2. Fallback if lines parsing found nothing but rawFullText has emails
-    if (users.length === 0 && rawFullText) {
-      const recordRegex = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
-      const allEmails: { email: string; index: number }[] = [];
-      let m;
-      while ((m = recordRegex.exec(rawFullText)) !== null) {
-        allEmails.push({ email: m[1], index: m.index });
-      }
-
-      if (allEmails.length > 0) {
-        for (let i = 0; i < allEmails.length; i++) {
-          const cur = allEmails[i];
-          const prevEnd = i > 0 ? allEmails[i - 1].index + allEmails[i - 1].email.length : 0;
-          const nextStart = i < allEmails.length - 1 ? allEmails[i + 1].index : rawFullText.length;
-
-          const before = rawFullText.slice(prevEnd, cur.index);
-          const after = rawFullText.slice(cur.index + cur.email.length, nextStart);
-
-          let name = before
-            .replace(/.*(?:\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}|\d{2}-[A-Za-z]{3}-\d{4}|Never|\bactive\b|\binactive\b|\bsuspended\b|\bpending\b)\s*/gi, '')
-            .replace(/^(?:User\s+Data|Name|Email|Role|Status|Joined|Last\s+Login|\s+)+/gi, '')
-            .replace(/^\d+[\s.)-]+/, '')
-            .trim();
-
-          if (!name || name.length < 1) {
-            name = cur.email.split('@')[0];
-          }
-
-          let role: UserRole = 'student';
-          const rMatch = after.match(/\b(super[\s-]?admin|superadmin|admin|teacher|student)\b/i);
-          if (rMatch) {
-            const r = rMatch[1].toLowerCase().replace(/\s+/g, '-').replace('superadmin', 'super-admin');
-            role = r as UserRole;
-          }
-
-          let status: 'active' | 'inactive' | 'suspended' = 'active';
-          const sMatch = after.match(/\b(active|inactive|suspended|pending)\b/i);
-          if (sMatch) {
-            const s = sMatch[1].toLowerCase();
-            status = s === 'suspended' ? 'suspended' : s === 'inactive' ? 'inactive' : 'active';
-          }
-
-          users.push({
-            name,
-            email: cur.email,
-            role,
-            status,
-            isAutoGenerated: false,
-          });
-        }
-      }
-    }
-
-    return users;
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type !== 'application/pdf') { showToast('Please upload a valid PDF file', 'error'); return; }
+    e.target.value = '';
+    if (!file || isImporting) return;
+    if (file.size > 10 * 1024 * 1024) { showToast('File must be 10 MB or smaller', 'error'); return; }
     setIsImporting(true);
-    showToast('Scanning PDF...', 'info');
     try {
-      const { lines, fullText } = await extractPDFData(file);
-      const parsedUsers = parseUsersFromPDF(lines, fullText);
-      if (parsedUsers.length === 0) {
-        showToast('No users found in PDF.', 'error');
-      } else {
-        const hasAuto = parsedUsers.some((u) => u.isAutoGenerated);
-        showToast(
-          `Found ${parsedUsers.length} user${parsedUsers.length > 1 ? 's' : ''} in PDF${hasAuto ? ' (some emails auto-generated)' : ''}.`,
-          'success'
-        );
-        setImportedData(parsedUsers);
-      }
-    } catch (error) {
-      console.error('PDF parsing error:', error);
-      showToast('Failed to read PDF file.', 'error');
-    } finally {
-      setIsImporting(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+      let rows: ImportUser[];
+      if (/\.csv$/i.test(file.name)) rows = parseUserCsv(await file.text());
+      else if (/\.pdf$/i.test(file.name)) rows = parseUserPdfLines((await extractPDFData(file)).lines);
+      else throw new Error('Choose a CSV or text-based PDF file');
+      validateImportRows(rows);
+      setShowImport(false); setImportedData(rows);
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to read file', 'error'); }
+    finally { setIsImporting(false); }
   };
 
   if (isLoading) return <Loader text="Loading users..." />;
 
   return (
     <div>
-      {/* Hidden File Input */}
-      <input type="file" ref={fileInputRef} className="hidden" accept=".pdf" onChange={handleFileChange} />
+
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6 gap-4">
@@ -509,8 +354,7 @@ const ManageUsers: React.FC = () => {
                 <option value="all">All Status</option>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
-                <option value="pending">Pending</option>
-              </select>
+                </select>
             </div>
             <span className="text-sm text-gray-500">{filteredUsers.length} user(s) found</span>
           </div>
@@ -526,7 +370,7 @@ const ManageUsers: React.FC = () => {
               <option value="suspend">Suspend</option>
               <option value="delete">Delete</option>
             </select>
-            <Button size="sm" onClick={handleBulkAction} disabled={!bulkAction}>Apply</Button>
+            <Button size="sm" onClick={handleBulkAction} disabled={!bulkAction || busy}>Apply</Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedUsers([])}>Clear Selection</Button>
           </div>
         )}
@@ -541,7 +385,7 @@ const ManageUsers: React.FC = () => {
                 <th className="px-6 py-4">
                   <input
                     type="checkbox"
-                    checked={selectedUsers.length === filteredUsers.length && filteredUsers.length > 0}
+                    checked={filteredUsers.length > 0 && filteredUsers.every(u => selectedUsers.includes(u.id))}
                     onChange={toggleSelectAll}
                     className="rounded border-gray-300 text-gray-900 focus:ring-gray-900"
                   />
@@ -616,14 +460,15 @@ const ManageUsers: React.FC = () => {
                     <td className="px-6 py-4">
                       <div className="relative">
                         <button
-                          onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === user.id ? null : user.id); }}
+                          aria-label={`Actions for ${user.name}`} aria-expanded={activeDropdown === user.id}
+                          onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const below = window.innerHeight-r.bottom-8; const above = r.top-8; const maxHeight = Math.max(50, Math.min(290, Math.max(above, below))); setMenuPosition({ left: Math.max(8, Math.min(r.right-192, window.innerWidth-200)), top: below >= maxHeight ? r.bottom+4 : Math.max(8,r.top-maxHeight-4), maxHeight }); setActiveDropdown(activeDropdown === user.id ? null : user.id); }}
                           className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
                         >
                           <MoreVertical className="w-4 h-4 text-gray-500" />
                         </button>
 
-                        {activeDropdown === user.id && (
-                          <div className="absolute right-0 top-full mt-1 w-48 bg-white rounded-lg shadow-lg border border-gray-100 py-1 z-50">
+                        {activeDropdown === user.id && createPortal(
+                          <div data-user-menu className="fixed w-48 bg-white rounded-lg shadow-lg border border-gray-100 py-1 z-[100] overflow-y-auto" style={menuPosition} onClick={e => e.stopPropagation()}>
                             <button onClick={() => { setViewUser(user); setActiveDropdown(null); }} className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                               <Eye className="w-4 h-4" /> View Details
                             </button>
@@ -660,7 +505,7 @@ const ManageUsers: React.FC = () => {
                                 <Trash2 className="w-4 h-4" /> Delete User
                               </button>
                             </div>
-                          </div>
+                          </div>, document.body
                         )}
                       </div>
                     </td>
@@ -735,24 +580,16 @@ const ManageUsers: React.FC = () => {
         <form onSubmit={handleEditUser} className="space-y-4">
           <Input label="Full Name *" placeholder="Enter user name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required />
           <Input label="Email Address *" type="email" placeholder="Enter email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required />
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Role</label>
-            <select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })} className="input-field">
-              <option value="student">Student</option>
-              <option value="teacher">Teacher</option>
-              <option value="admin">Admin</option>
-            </select>
-          </div>
+          <p className="text-sm text-gray-500">Role: {editUser?.role}. Use the Change Role action to change it.</p>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Status</label>
-            <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="input-field">
+            <select disabled={editUser?.role === 'super-admin'} value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="input-field">
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
-              <option value="pending">Pending</option>
             </select>
           </div>
           <div className="flex gap-3 pt-4">
-            <Button type="submit" className="flex-1">Save Changes</Button>
+            <Button type="submit" className="flex-1" disabled={busy}>Save Changes</Button>
             <Button type="button" variant="secondary" onClick={() => { setEditUser(null); resetForm(); }}>Cancel</Button>
           </div>
         </form>
@@ -787,23 +624,25 @@ const ManageUsers: React.FC = () => {
         type={confirmAction?.type === 'delete' ? 'danger' : 'warning'}
       />
 
-      {/* PDF Import Preview Modal */}
-      <Modal isOpen={!!importedData} onClose={() => setImportedData(null)} title="PDF Data Extracted" size="lg">
+      <Modal isOpen={showImport} onClose={() => { if (!isImporting) setShowImport(false); }} title="Smart Import Users" size="md">
+        <p className="text-sm mb-3">Choose a CSV (Name, Email, Role, Status) or a text-based PDF containing real email addresses. Only Student and Teacher accounts; 200 rows per import.</p>
+        <input aria-label="Choose import file" type="file" accept=".csv,.pdf" onChange={handleFileChange} disabled={isImporting} className="block w-full text-sm border rounded-lg p-3" />
+        <Button type="button" variant="outline" className="mt-3" onClick={() => { const url=URL.createObjectURL(new Blob(['Name,Email,Role,Status\n'],{type:'text/csv'})); const a=document.createElement('a'); a.href=url; a.download='users-template.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }}>Download CSV template</Button>
+        <p className="text-sm mt-3">{isImporting ? 'Reading file…' : 'New users set a password through Forgot Password. Existing accounts are not modified.'}</p>
+      </Modal>
+      <Modal isOpen={!!importResult} onClose={() => setImportResult(null)} title="Import Results" size="lg">
+        <p className="mb-3">Created {importResult?.added} · Skipped {importResult?.skipped} · Failed {importResult?.failed}</p>
+        <div className="max-h-80 overflow-auto">{importResult?.results.map(r => <p key={r.row} className="text-sm border-b py-2">{r.row}. {r.email} — {r.state}: {r.reason}</p>)}</div>
+      </Modal>
+      {/* Import Preview Modal */}
+      <Modal isOpen={!!importedData} onClose={() => { if (!busy) setImportedData(null); }} title="Review imported users" size="lg">
         <div className="space-y-4">
           <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-lg flex gap-3 items-start">
             <FileText className="w-5 h-5 text-emerald-600 mt-0.5" />
             <div>
               <h4 className="font-bold text-emerald-800 text-sm">Scan Successful</h4>
               <p className="text-xs text-emerald-600">
-                We found <strong>{importedData?.length}</strong> users in your PDF file. Please review before importing.
-                {importedData?.some((d: any) => d.isAutoGenerated) && (
-                  <>
-                    <br />
-                    <span className="text-orange-600 font-bold">
-                      Note: Emails were auto-generated for some users because your PDF didn't have them.
-                    </span>
-                  </>
-                )}
+                Found <strong>{importedData?.length}</strong> users. Review before importing. New accounts require password reset through email.
               </p>
             </div>
           </div>
@@ -823,9 +662,6 @@ const ManageUsers: React.FC = () => {
                     <td className="px-4 py-2 font-medium">{d.name}</td>
                     <td className="px-4 py-2 text-gray-500 text-xs">
                       {d.email}
-                      {d.isAutoGenerated && (
-                        <span className="ml-1 text-[10px] text-orange-500 font-medium">(auto)</span>
-                      )}
                     </td>
                     <td className="px-4 py-2 capitalize">{d.role}</td>
                     <td className="px-4 py-2 capitalize text-emerald-600">{d.status}</td>
@@ -835,10 +671,10 @@ const ManageUsers: React.FC = () => {
             </table>
           </div>
           <div className="flex gap-3 pt-2">
-            <Button className="flex-1" onClick={confirmImport}>
+            <Button className="flex-1" onClick={confirmImport} disabled={busy}>
               <Check className="w-4 h-4" /> Import All Users
             </Button>
-            <Button variant="secondary" onClick={() => setImportedData(null)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setImportedData(null)} disabled={busy}>Cancel</Button>
           </div>
         </div>
       </Modal>

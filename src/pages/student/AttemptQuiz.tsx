@@ -49,7 +49,7 @@ const AttemptQuiz: React.FC = () => {
       setTimeLeft((quiz.timeLimit || quiz.duration || 30) * 60);
       const mapped = (quiz.questions || []).map((q: any) => ({
         id: q._id || q.id,
-        question: q.question,
+        question: q.questionText || q.question,
         options: q.options,
         marks: q.marks || q.points || 10,
       }));

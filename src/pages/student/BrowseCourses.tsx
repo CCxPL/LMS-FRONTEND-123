@@ -1,3 +1,5 @@
+import { mediaUrl } from "../../utils/media";
+import { enrollmentCount } from '../../utils/courseStatus';
 import React, { useEffect, useState } from 'react';
 import { Search, Filter, Users, Clock, Star, BookOpen } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -112,7 +114,7 @@ const BrowseCourses: React.FC = () => {
               <div className="h-40 bg-linear-to-br from-gray-700 to-gray-900 rounded-lg mb-4 flex items-center justify-center relative overflow-hidden">
                 {course.thumbnail ? (
                   <img
-                    src={course.thumbnail}
+                    src={mediaUrl(course.thumbnail)}
                     alt={course.title}
                     className="w-full h-full object-cover rounded-lg"
                   />
@@ -158,7 +160,7 @@ const BrowseCourses: React.FC = () => {
                 <div className="flex items-center justify-between pt-4 border-t border-gray-100">
                   <div className="flex items-center gap-3 text-xs text-gray-400">
                     <span className="flex items-center gap-1">
-                      <Users className="w-3 h-3" /> {course.enrolledStudents?.length || 0}
+                      <Users className="w-3 h-3" /> {enrollmentCount(course)}
                     </span>
                     {course.duration && (
                       <span className="flex items-center gap-1">

@@ -1,10 +1,11 @@
 import axiosInstance from "./axiosInstance";
 
-export const uploadVideoApi = async (file: File) => {
+export const uploadVideoApi = async (file: File, onProgress?: (percent:number)=>void) => {
     const formData = new FormData();
     formData.append("video", file);
     const res = await axiosInstance.post("/upload/video", formData, {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 0, onUploadProgress: e => { if(e.total) onProgress?.(Math.round(e.loaded/e.total*100)); },
     });
     return res.data;
 };

@@ -205,3 +205,41 @@
 .dark .hover\:text-black:hover {
   color: #ffffff !important;
 }
+
+/* Phase 11: shared responsive shell. No global overflow clipping. */
+.ch-sidebar { height: 100vh; height: 100dvh; max-width: 88vw; }
+.ch-nav-item:hover { opacity: 1 !important; background-color: rgba(148,163,184,.18) !important; }
+.ch-main, .ch-content { min-width: 0; }
+.ch-content .overflow-x-auto { max-width: 100%; }
+.ch-portal button:focus-visible, .ch-portal a:focus-visible,
+.ch-auth button:focus-visible, .ch-auth a:focus-visible { outline: 2px solid #0ea5e9; outline-offset: 3px; }
+.ch-auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 1rem; background: #eaf2f8; }
+.ch-auth-shell { width: 100%; max-width: 1050px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); background: white; border-radius: 22px; box-shadow: 0 18px 55px #183a5420; overflow: hidden; }
+.ch-auth-hero { display:flex; align-items:flex-end; background: #075985; color:white; padding: 3rem; min-height: 550px; }
+.ch-auth-hero-inner { max-width: 380px; }
+.ch-auth-eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .14em; color: #bae6fd; }
+.ch-auth-hero h2 { font-size: clamp(2rem,4vw,3rem); line-height: 1.15; font-weight: 700; margin: 1rem 0; color:white; }
+.ch-auth-hero p { color: #dbeafe; line-height: 1.7; }
+.ch-auth-panel { min-width:0; align-self:center; padding: clamp(1.25rem,4vw,3rem); background: white; color:#111827; }
+.ch-auth-brand { display:flex; align-items:center; gap: .75rem; margin-bottom: 2rem; text-align:left; }
+.ch-auth-brand img { flex:none; }
+.ch-auth-brand strong { display:block; font-size:1.35rem; font-weight:750; color:#075985; }
+.ch-auth-brand small { display:block; font-size:.75rem; color:#64748b; }
+/* Auth remains intentionally light, independent of dashboard theme. */
+.dark .ch-auth-panel { color:#111827 !important; background:#fff !important; }
+.dark .ch-auth .ch-auth-hero h2 { color:white !important; }
+.dark .ch-auth .ch-auth-hero p { color:#dbeafe !important; }
+.dark .ch-auth .ch-auth-eyebrow { color:#bae6fd !important; }
+.dark .ch-auth input { background:#f9fafb !important; color:#111827 !important; border-color:#d1d5db !important; }
+.dark .ch-auth .bg-white, .dark .ch-auth .bg-gray-50 { background:#fff !important; color:#111827 !important; border-color:#d1d5db !important; }
+.dark .ch-auth button[type="submit"] span, .dark .ch-auth button[class*="bg-gradient-to-r"], .dark .ch-auth button[class*="bg-orange-500"] { color: white !important; }
+.dark .ch-auth .text-green-600 { color:#15803d !important; }
+.dark .ch-auth .text-gray-900 { color:#111827 !important; }
+@media (max-width: 767px) {
+  .ch-auth-shell { grid-template-columns: minmax(0,1fr); max-width: 470px; }
+  .ch-auth-hero { display:none; }
+  .ch-auth-panel { padding: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ch-sidebar, .ch-main, .ch-portal header, .ch-auth *, .animate-slide-up { transition: none !important; animation: none !important; }
+}

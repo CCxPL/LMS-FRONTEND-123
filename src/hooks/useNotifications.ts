@@ -13,7 +13,7 @@ export const useNotifications = () => {
     if (!user) return;
     try {
       const res = await axiosInstance.get('/notifications');
-      const data = res.data?.data?.notifications || [];
+      const data = (res.data?.data?.notifications || []).map((n: any)=>({...n,isRead:Boolean(n.read),recipientId:n.userId,recipientRole:n.role}));
       const sorted = sortNotificationsByDate(data);
       setNotifications(sorted);
       setUnreadCount(getUnreadCount(sorted));

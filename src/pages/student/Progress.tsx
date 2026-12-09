@@ -1,108 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { GraduationCap, TrendingUp, BarChart3, CheckCircle } from 'lucide-react';
 import Card from '../../components/ui/Card';
-import { getStudentDashboardApi } from '../../api/dashboardApi';
-// ✅ getCourseProgressApi -> studentApi se (student/progress/:courseId)
-import { getMyEnrolledCoursesApi, getCourseProgressApi } from '../../api/studentApi';
-import { getStudentAssignmentsApi } from '../../api/assignmentApi';
-// ✅ getPerformanceApi -> performanceApi se (performance route)
-import { getPerformanceApi } from '../../api/performanceApi';
+import { getProgressSummaryApi } from '../../api/studentApi';
 
 const Progress: React.FC = () => {
-  const [overallStats, setOverallStats] = useState({
-    totalCourses: 0,
-    completedCourses: 0,
-    inProgressCourses: 0,
-    totalAssignments: 0,
-    completedAssignments: 0,
-    averageScore: 0,
-  });
-
-  const [courseProgress, setCourseProgress] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchAllData();
-  }, []);
-
-  const fetchAllData = async () => {
-    try {
-      setLoading(true);
-
-      const [dashRes, coursesRes, assignmentsRes, performanceRes] = await Promise.all([
-        getStudentDashboardApi(),
-        getMyEnrolledCoursesApi(),
-        getStudentAssignmentsApi(),
-        getPerformanceApi(),
-      ]);
-
-      // ✅ FIX: dashboardApi now returns res.data = { success, data: {...} }
-      // so dashRes.data is the actual dashboard payload
-      const dash = dashRes.data;
-      const assignments: any[] = assignmentsRes.data?.assignments ?? [];
-      const completedAssignments = assignments.filter(
-        (a: any) => a.status === 'graded' || a.status === 'submitted'
-      ).length;
-
-      const courses: any[] = coursesRes.data?.courses ?? [];
-
-      setOverallStats({
-        totalCourses: dash?.enrolledCourses ?? 0,
-        completedCourses: courses.filter((c: any) => (c.progress || 0) === 100).length,
-        inProgressCourses: courses.filter(
-          (c: any) => (c.progress || 0) > 0 && (c.progress || 0) < 100
-        ).length,
-        totalAssignments: assignments.length,
-        completedAssignments,
-        averageScore: Math.round(dash?.averageScore ?? 0),
-      });
-
-      const performanceAttempts: any[] = performanceRes.data?.attempts ?? [];
-
-      // ✅ getCourseProgressApi from studentApi -> /student/progress/:courseId
-      const progressResults = await Promise.allSettled(
-        courses.map((c: any) => getCourseProgressApi(c._id))
-      );
-
-      const mapped = courses.map((course: any, idx: number) => {
-        const progressData =
-          progressResults[idx].status === 'fulfilled'
-            ? (progressResults[idx] as PromiseFulfilledResult<any>).value?.data?.progress
-            : null;
-
-        const totalVideos = progressData?.videos?.total ?? course.totalVideos ?? 0;
-        const completedVideos = progressData?.videos?.completed ?? 0;
-        const overallPercent = progressData?.overall ?? course.progress ?? 0;
-
-        const courseAttempts = performanceAttempts.filter(
-          (a: any) => a.quiz?.course?.toString() === course._id?.toString()
-        );
-        const quizAvg =
-          courseAttempts.length > 0
-            ? Math.round(
-              courseAttempts.reduce(
-                (sum: number, a: any) => sum + (a.percentage ?? 0),
-                0
-              ) / courseAttempts.length
-            )
-            : 0;
-
-        return {
-          name: course.title,
-          progress: overallPercent,
-          lessonsCompleted: completedVideos,
-          totalLessons: totalVideos,
-          quizScore: quizAvg,
-        };
-      });
-
-      setCourseProgress(mapped);
-    } catch (err) {
-      console.error('Progress fetch error:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [overallStats,setOverallStats]=useState({totalCourses:0,completedCourses:0,inProgressCourses:0,totalAssignments:0,completedAssignments:0,averageScore:null as number|null});
+  const [courseProgress,setCourseProgress]=useState<any[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const fetchAllData=async()=>{setLoading(true);setError('');try{const res=await getProgressSummaryApi();setOverallStats(res.data.totals);setCourseProgress(res.data.courses);}catch{setError('Unable to load progress. Please retry.');}finally{setLoading(false);}};
+  useEffect(()=>{void fetchAllData();},[]);
+  if(error)return <div role="alert" className="p-6 text-center"><p>{error}</p><button className="mt-3 border rounded px-4 py-2" onClick={fetchAllData}>Retry</button></div>;
 
   if (loading) {
     return (
@@ -134,7 +42,7 @@ const Progress: React.FC = () => {
           },
           {
             label: 'Average Score',
-            value: `${overallStats.averageScore}%`,
+            value: overallStats.averageScore===null?'N/A':`${overallStats.averageScore}%`,
             icon: <TrendingUp className="w-6 h-6" />,
           },
         ].map((stat, idx) => (
@@ -163,8 +71,8 @@ const Progress: React.FC = () => {
               <p className="text-gray-400 text-center py-8">No courses enrolled yet.</p>
             ) : (
               <div className="space-y-8">
-                {courseProgress.map((course, idx) => (
-                  <div key={idx}>
+                {courseProgress.map((course) => (
+                  <div key={course.id}>
                     <div className="flex justify-between items-end mb-2">
                       <h4 className="font-bold text-gray-900">{course.name}</h4>
                       <span className="text-xl font-bold text-gray-900">{course.progress}%</span>
@@ -187,7 +95,7 @@ const Progress: React.FC = () => {
                       <div className="bg-gray-50 rounded-lg p-3 text-center">
                         <p className="text-xs text-gray-500">Quiz Avg</p>
                         <p className="font-bold text-gray-900">
-                          {course.quizScore > 0 ? `${course.quizScore}%` : 'N/A'}
+                          {course.quizScore !== null ? `${course.quizScore}%` : 'N/A'}
                         </p>
                       </div>
                       <div className="bg-gray-50 rounded-lg p-3 text-center">

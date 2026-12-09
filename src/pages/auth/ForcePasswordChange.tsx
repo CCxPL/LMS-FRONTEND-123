@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertCircle, Eye, EyeOff, CheckCircle2, ArrowRight, Loader } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import AuthShell, { CourseHiveBrand } from '../../components/common/AuthShell';
 import { useToast } from '../../context/ToastContext';
 
 const ForcePasswordChange: React.FC = () => {
@@ -47,6 +48,7 @@ const ForcePasswordChange: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(isLoading)return;
 
     if (!oldPassword || !newPassword || !confirmPassword) {
       showToast('Please fill all fields', 'error');
@@ -58,13 +60,13 @@ const ForcePasswordChange: React.FC = () => {
       return;
     }
 
-    if (newPassword.length < 6) {
-      showToast('Password must be at least 6 characters', 'error');
+    if (newPassword.length < 12 || new TextEncoder().encode(newPassword).length > 72) {
+      showToast('Password must be at least 12 characters and at most 72 UTF-8 bytes', 'error');
       return;
     }
 
     if (oldPassword === newPassword) {
-      showToast('New password must be different from default password', 'error');
+      showToast('New password must be different from your current password', 'error');
       return;
     }
 
@@ -77,7 +79,7 @@ const ForcePasswordChange: React.FC = () => {
         showToast('Password changed successfully!', 'success');
         navigate(getRoleDashboard(), { replace: true });
       } else {
-        showToast('Default password is incorrect', 'error');
+        showToast('Current password is incorrect', 'error');
       }
     } catch (error) {
       showToast('Failed to change password', 'error');
@@ -86,65 +88,24 @@ const ForcePasswordChange: React.FC = () => {
     }
   };
 
-  return (
-    <div className="auth-page-container min-h-screen w-full bg-linear-to-br from-blue-100 via-blue-200 to-blue-300 flex items-center justify-center p-4">
-
-      {/* DESKTOP VIEW */}
-      <div className="hidden lg:block relative w-full max-w-6xl mx-auto rounded-3xl overflow-hidden shadow-2xl" style={{ height: '90vh' }}>
-
-        {/* Background Image */}
-        <img
-          src="/LoginForceImage.jpeg"
-          alt="background"
-          className="w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-black/10" />
-
-        {/* Form Card - Left Side */}
-        <div className="absolute left-10 top-1/2 -translate-y-1/2 w-full max-w-sm bg-white/98 backdrop-blur-xl rounded-2xl p-6 shadow-2xl border border-white/50">
-
-          <div className="flex items-center justify-center mb-5">
-            <img
-              src="/WhatsApp_Image_2026-03-13_at_12.13.36_PM-removebg-preview.png"
-              alt="Logo"
-              className="h-10 w-auto object-contain"
-            />
-          </div>
-
-          <h1 className="text-xl font-bold text-gray-900 mb-1 text-center">Change Password</h1>
-          <p className="text-gray-500 mb-4 text-xs text-center">
-            Welcome, <span className="font-semibold text-[#0081d1]">{user?.name}</span>!
-          </p>
-
-          {/* Alert Box */}
-          <div className="mb-4 p-2.5 bg-yellow-50 border-l-4 border-yellow-500 rounded-lg">
-            <div className="flex gap-2">
-              <AlertCircle className="w-3.5 h-3.5 text-yellow-600 shrink-0 mt-0.5" />
-              <div className="text-xs">
-                <p className="font-semibold text-yellow-900 mb-1">Temporary Password</p>
-                <div className="flex items-center gap-2 mt-1 p-1.5 bg-white/60 rounded border border-yellow-200">
-                  <code className="text-yellow-900 font-mono text-xs font-semibold">
-                    {user?.defaultPassword || '12345678'}
-                  </code>
-                </div>
-              </div>
-            </div>
-          </div>
-
+  return <AuthShell variant="change">
+    <CourseHiveBrand />
+    <h1 className="text-3xl font-bold text-gray-900 mb-2">Change password</h1>
+    <p className="text-gray-500 mb-6 text-sm">Welcome, {user?.name}. Set a new password to continue.</p>
+    <div className="mb-5 p-3 bg-yellow-50 border border-yellow-200 rounded-lg flex gap-2 text-sm text-yellow-900"><AlertCircle className="w-5 h-5 shrink-0"/> Enter your current password, then choose a new one.</div>
           <form onSubmit={handleSubmit} className="space-y-3">
 
             {/* Current Password */}
             <div className="relative">
               <input
                 type={showOldPassword ? 'text' : 'password'}
-                placeholder="Current Password"
+                placeholder="Current password" aria-label="Current password" autoComplete="current-password"
                 value={oldPassword}
                 onChange={(e) => setOldPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-xs transition-all text-gray-900"
+                className="w-full pl-3 pr-12 py-3 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-sm transition-all text-gray-900"
                 required
-                autoFocus
               />
-              <button type="button" onClick={() => setShowOldPassword(!showOldPassword)}
+              <button type="button" onClick={() => setShowOldPassword(!showOldPassword)} aria-label={showOldPassword?'Hide password':'Show password'} aria-pressed={showOldPassword}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                 {showOldPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
@@ -154,13 +115,13 @@ const ForcePasswordChange: React.FC = () => {
             <div className="relative">
               <input
                 type={showNewPassword ? 'text' : 'password'}
-                placeholder="New Password (min 6 chars)"
+                placeholder="New password (min 12 characters)" aria-label="New password" autoComplete="new-password" minLength={12}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-xs transition-all text-gray-900"
+                className="w-full pl-3 pr-12 py-3 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-sm transition-all text-gray-900"
                 required
               />
-              <button type="button" onClick={() => setShowNewPassword(!showNewPassword)}
+              <button type="button" onClick={() => setShowNewPassword(!showNewPassword)} aria-label={showNewPassword?'Hide password':'Show password'} aria-pressed={showNewPassword}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                 {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
@@ -187,13 +148,13 @@ const ForcePasswordChange: React.FC = () => {
             <div className="relative">
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
-                placeholder="Confirm New Password"
+                placeholder="Confirm new password" aria-label="Confirm new password" autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-xs transition-all text-gray-900"
+                className="w-full pl-3 pr-12 py-3 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-sm transition-all text-gray-900"
                 required
               />
-              <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} aria-label={showConfirmPassword?'Hide password':'Show password'} aria-pressed={showConfirmPassword}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                 {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
@@ -219,85 +180,6 @@ const ForcePasswordChange: React.FC = () => {
               )}
             </button>
           </form>
-
-          <div className="mt-4 pt-3 border-t border-gray-200">
-            <p className="text-[10px] text-gray-500 text-center">One-time security measure</p>
-          </div>
-        </div>
-      </div>
-
-      {/* MOBILE VIEW */}
-      <div className="lg:hidden auth-card w-full max-w-sm bg-white/98 backdrop-blur-xl rounded-2xl p-5 shadow-2xl border border-white/50">
-        <div className="flex items-center justify-center mb-5">
-          <img src="/WhatsApp_Image_2026-03-13_at_12.13.36_PM-removebg-preview.png" alt="Logo" className="h-10 w-auto object-contain" />
-        </div>
-
-        <h1 className="text-xl font-bold text-gray-900 mb-1 text-center">Change Password</h1>
-        <p className="text-gray-500 mb-4 text-xs text-center">
-          Welcome, <span className="font-semibold text-[#0081d1]">{user?.name}</span>!
-        </p>
-
-        <div className="mb-4 p-2.5 bg-yellow-50 border-l-4 border-yellow-500 rounded-lg">
-          <div className="flex gap-2">
-            <AlertCircle className="w-3.5 h-3.5 text-yellow-600 shrink-0 mt-0.5" />
-            <div className="text-xs">
-              <p className="font-semibold text-yellow-900 mb-1">Temporary Password</p>
-              <div className="flex items-center gap-2 mt-1 p-1.5 bg-white/60 rounded border border-yellow-200">
-                <code className="text-yellow-900 font-mono text-xs font-semibold">{user?.defaultPassword || '12345678'}</code>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="relative">
-            <input type={showOldPassword ? 'text' : 'password'} placeholder="Current Password"
-              value={oldPassword} onChange={(e) => setOldPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-xs transition-all text-gray-900"
-              required />
-            <button type="button" onClick={() => setShowOldPassword(!showOldPassword)} className="absolute right-2.5 top-1/2 -translate-y-1/2">
-              {showOldPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          <div className="relative">
-            <input type={showNewPassword ? 'text' : 'password'} placeholder="New Password"
-              value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-xs transition-all text-gray-900"
-              required />
-            <button type="button" onClick={() => setShowNewPassword(!showNewPassword)} className="absolute right-2.5 top-1/2 -translate-y-1/2">
-              {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          <div className="relative">
-            <input type={showConfirmPassword ? 'text' : 'password'} placeholder="Confirm Password"
-              value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 focus:bg-white focus:border-[#0081d1] focus:ring-2 focus:ring-[#0081d1]/20 outline-none text-xs transition-all text-gray-900"
-              required />
-            <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-2.5 top-1/2 -translate-y-1/2">
-              {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          {confirmPassword && newPassword === confirmPassword && (
-            <p className="text-green-600 text-[10px] flex items-center gap-1">
-              <CheckCircle2 className="w-2.5 h-2.5" /> Passwords match
-            </p>
-          )}
-
-          <button type="submit" disabled={isLoading}
-            className="w-full py-2.5 rounded-lg bg-linear-to-r from-[#0081d1] to-[#0057a8] text-white font-semibold flex items-center justify-center gap-2 hover:scale-[1.02] transition-all text-xs mt-4">
-            {isLoading ? (
-              <><Loader className="animate-spin w-3.5 h-3.5" /> Updating...</>
-            ) : (
-              <><span>Continue</span><ArrowRight className="w-3.5 h-3.5" /></>
-            )}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
+  </AuthShell>;
+};
 export default ForcePasswordChange;

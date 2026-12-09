@@ -15,7 +15,7 @@ const Settings: React.FC = () => {
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   const [generalSettings, setGeneralSettings] = useState({
-    siteName: 'LMS Portal',
+    siteName: 'CourseHive',
     supportEmail: 'support@lms.com',
     maintenanceMode: false,
     registrationOpen: true,

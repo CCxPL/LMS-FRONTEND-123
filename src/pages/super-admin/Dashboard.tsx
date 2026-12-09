@@ -5,9 +5,7 @@ import {
   GraduationCap, UserCheck, UserX, RefreshCw
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../context/ToastContext';
-import { useData } from '../../context/DataContext';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
@@ -15,7 +13,7 @@ import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import { getSuperAdminDashboardApi } from '../../api/dashboardApi';
 import { createNotificationApi } from '../../api/notificationApi';
-import { getAllUsersApi } from '../../api/userApi';
+import RegistrationChart, {safePercent} from '../../components/ui/RegistrationChart';
 import { toggleUserStatusApi } from '../../api/superadminApi';
 
 const SuperAdminDashboard: React.FC = () => {
@@ -31,17 +29,13 @@ const SuperAdminDashboard: React.FC = () => {
   const [serverLogs, setServerLogs] = useState<any[]>([]);
 
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { addAnnouncement } = useData();
   const { showToast } = useToast();
 
   // ─── TERA API LOGIC ───────────────────────────────────────────────────────
   const fetchDashboard = async () => {
     try {
-      const [dashRes, usersRes] = await Promise.all([
-        getSuperAdminDashboardApi(),
-        getAllUsersApi(),
-      ]);
+      const dashRes = await getSuperAdminDashboardApi();
+      if (!dashRes?.success || !dashRes.data) throw new Error("Dashboard data unavailable");
 
       setDashData(dashRes.data);
 
@@ -52,8 +46,8 @@ const SuperAdminDashboard: React.FC = () => {
       }));
       setServerLogs(logs);
 
-      const users = (usersRes?.data?.users || []).slice(0, 4).map((u: any) => ({
-        id: u._id,
+      const users = (dashRes.data?.recentActivity || []).slice(0, 4).map((u: any) => ({
+        id: u.id || u._id,
         name: u.name,
         email: u.email,
         role: u.role,
@@ -61,8 +55,11 @@ const SuperAdminDashboard: React.FC = () => {
         status: u.isActive ? 'Active' : 'Suspended',
       }));
       setRecentUsers(users);
+      return true;
     } catch (error) {
       console.error('Failed to fetch dashboard:', error);
+      showToast('Failed to load dashboard data', 'error');
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -74,7 +71,7 @@ const SuperAdminDashboard: React.FC = () => {
 
   const handleBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!announcementTitle || !announcementBody) {
+    if (!announcementTitle.trim() || !announcementBody.trim() || !targetRoles.length) {
       showToast('Please fill all fields', 'error');
       return;
     }
@@ -84,15 +81,6 @@ const SuperAdminDashboard: React.FC = () => {
         message: announcementBody,
         role: targetRoles.join(','),
         type: 'info',
-      });
-      addAnnouncement({
-        title: announcementTitle,
-        message: announcementBody,
-        userId: user?.id || '1',
-        userRole: 'super-admin',
-        type: 'info',
-        read: false,
-        createdAt: new Date().toISOString(),
       });
       showToast('Announcement broadcasted successfully!', 'success');
       setIsBroadcastOpen(false);
@@ -107,12 +95,13 @@ const SuperAdminDashboard: React.FC = () => {
     const u = recentUsers.find(u => u.id === userId);
     if (!u) return;
     try {
-      await toggleUserStatusApi(userId);
+      await toggleUserStatusApi(userId, u.status !== 'Active');
       const newStatus = u.status === 'Active' ? 'Suspended' : 'Active';
       setRecentUsers(prev => prev.map(item =>
         item.id === userId ? { ...item, status: newStatus } : item
       ));
       showToast(`User ${u.name} ${newStatus === 'Active' ? 'activated' : 'suspended'}`, 'success');
+      await fetchDashboard();
     } catch (error) {
       showToast('Failed to update user status', 'error');
     }
@@ -121,12 +110,13 @@ const SuperAdminDashboard: React.FC = () => {
   const handleApproveUser = async (userId: string) => {
     const u = recentUsers.find(item => item.id === userId);
     try {
-      await toggleUserStatusApi(userId);
+      await toggleUserStatusApi(userId, true);
       setRecentUsers(prev => prev.map(item =>
         item.id === userId ? { ...item, status: 'Active' } : item
       ));
       if (u) {
         showToast(`User ${u.name} approved successfully`, 'success');
+        await fetchDashboard();
       }
     } catch (error) {
       showToast('Failed to approve user', 'error');
@@ -136,8 +126,7 @@ const SuperAdminDashboard: React.FC = () => {
   const handleRefreshStats = async () => {
     setIsRefreshing(true);
     try {
-      await fetchDashboard();
-      showToast('Stats refreshed successfully', 'success');
+      if (await fetchDashboard()) showToast('Stats refreshed successfully', 'success');
     } finally {
       setIsRefreshing(false);
     }
@@ -148,16 +137,12 @@ const SuperAdminDashboard: React.FC = () => {
 
   const stats = [
     { title: 'Total Students', value: dashData?.systemStats?.users?.students ?? '0', change: 'View all', icon: <GraduationCap className="w-5 h-5" />, path: '/super-admin/manage-users' },
-    { title: 'Active Admins', value: dashData?.systemStats?.users?.admins ?? '0', change: 'Manage', icon: <ShieldCheck className="w-5 h-5" />, path: '/super-admin/manage-admins' },
+    { title: 'Total Admins', value: dashData?.systemStats?.users?.admins ?? '0', change: 'Manage', icon: <ShieldCheck className="w-5 h-5" />, path: '/super-admin/manage-admins' },
     { title: 'Total Courses', value: dashData?.systemStats?.courses?.total ?? '0', change: 'View stats', icon: <BookOpen className="w-5 h-5" />, path: '/super-admin/platform-stats' },
     { title: 'Total Teachers', value: dashData?.systemStats?.users?.teachers ?? '0', change: 'View all', icon: <Users className="w-5 h-5" />, path: '/super-admin/all-teachers' },
   ];
 
-  const rawGrowth: number[] = dashData?.monthlyGrowth ?? new Array(12).fill(0);
-  const maxVal = Math.max(...rawGrowth, 1);
-  const growthData = rawGrowth.map((v: number) =>
-    v === 0 ? 8 : Math.max(Math.round((v / maxVal) * 100), 15)
-  );
+  if (!dashData) return <Card><p>Dashboard data unavailable.</p><Button onClick={handleRefreshStats}>Retry</Button></Card>;
 
   return (
     <div className="space-y-6">
@@ -202,27 +187,10 @@ const SuperAdminDashboard: React.FC = () => {
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h3 className="font-bold text-gray-900">User Growth</h3>
-                <p className="text-xs text-gray-400">Monthly trend</p>
+                <p className="text-xs text-gray-400">New registrations · last 12 months (UTC)</p>
               </div>
             </div>
-            <div className="h-48 flex items-end justify-between gap-2 px-2">
-              {growthData.map((h, i) => (
-                <div key={i} className="w-full flex flex-col justify-end gap-1 group relative cursor-pointer">
-                  <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-black text-white text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
-                    {rawGrowth[i]} Users
-                  </div>
-                  <div
-                    className="w-full bg-black rounded-t-sm opacity-80 group-hover:opacity-100 transition-all hover:bg-emerald-600"
-                    style={{ height: `${h}%` }}
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-between mt-2 text-xs text-gray-400 font-medium px-2">
-              {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(m => (
-                <span key={m}>{m}</span>
-              ))}
-            </div>
+            <RegistrationChart months={dashData.monthlyGrowth} />
           </Card>
         </div>
 
@@ -230,37 +198,31 @@ const SuperAdminDashboard: React.FC = () => {
         <div className="flex flex-col h-full">
           <Card className="flex-1 flex flex-col">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="font-bold text-gray-900">System Status</h3>
+              <h3 className="font-bold text-gray-900">Platform Snapshot</h3>
               <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 rounded-full border border-emerald-100">
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                 </span>
-                <span className="text-xs text-emerald-700 font-bold">Operational</span>
+                <span className="text-xs text-emerald-700 font-bold">Data loaded</span>
               </div>
             </div>
 
             <div className="space-y-6 flex-1">
               {[
                 {
-                  label: 'Active Users',
-                  val: dashData?.systemStats?.users?.total > 0
-                    ? Math.round((dashData?.systemStats?.users?.active / dashData?.systemStats?.users?.total) * 100)
-                    : 0,
+                  label: 'Active accounts',
+                  val: safePercent(dashData?.systemStats?.users?.active,dashData?.systemStats?.users?.total),
                   icon: Server,
                 },
                 {
                   label: 'Published Courses',
-                  val: dashData?.systemStats?.courses?.total > 0
-                    ? Math.round((dashData?.systemStats?.courses?.published / dashData?.systemStats?.courses?.total) * 100)
-                    : 0,
+                  val: safePercent(dashData?.systemStats?.courses?.published,dashData?.systemStats?.courses?.total),
                   icon: Globe,
                 },
                 {
-                  label: 'Content Load',
-                  val: dashData?.systemStats?.content?.videos > 0
-                    ? Math.min(Math.round((dashData?.systemStats?.content?.attempts / (dashData?.systemStats?.content?.videos * 10)) * 100), 100)
-                    : 0,
+                  label: 'Active admin accounts',
+                  val: safePercent(dashData?.systemStats?.users?.activeAdmins,dashData?.systemStats?.users?.admins),
                   icon: BookOpen,
                 },
               ].map((metric, i) => (
@@ -273,8 +235,7 @@ const SuperAdminDashboard: React.FC = () => {
                   </div>
                   <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-1000 ${metric.val > 80 ? 'bg-red-500' : metric.val > 60 ? 'bg-yellow-500' : 'bg-black'
-                        }`}
+                      className={`h-full rounded-full transition-all duration-1000 bg-black`}
                       style={{ width: `${metric.val}%` }}
                     />
                   </div>
@@ -284,7 +245,7 @@ const SuperAdminDashboard: React.FC = () => {
 
             <div className="mt-6 pt-4 border-t border-gray-100">
               <Button variant="outline" className="w-full" onClick={() => setIsServerLogsOpen(true)}>
-                View Server Logs <ArrowUpRight className="w-3 h-3" />
+                View Recent Registrations <ArrowUpRight className="w-3 h-3" />
               </Button>
             </div>
           </Card>
@@ -436,18 +397,18 @@ const SuperAdminDashboard: React.FC = () => {
       </Modal>
 
       {/* Server Logs Modal */}
-      <Modal isOpen={isServerLogsOpen} onClose={() => setIsServerLogsOpen(false)} title="Server Logs" size="lg">
+      <Modal isOpen={isServerLogsOpen} onClose={() => setIsServerLogsOpen(false)} title="Recent Registrations" size="lg">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500">Real-time server activity logs</p>
-            <Button variant="outline" size="sm" onClick={() => showToast('Logs refreshed', 'success')}>
+            <p className="text-sm text-gray-500">Recently created accounts (not server logs)</p>
+            <Button variant="outline" size="sm" onClick={handleRefreshStats}>
               <RefreshCw className="w-4 h-4" /> Refresh
             </Button>
           </div>
           <div className="bg-gray-900 rounded-lg p-4 max-h-96 overflow-y-auto border border-gray-800">
             <div className="space-y-2 font-mono text-sm">
               {serverLogs.length === 0 && (
-                <p className="text-gray-500 text-center py-4">No logs available</p>
+                <p className="text-gray-500 text-center py-4">No recent registrations</p>
               )}
               {serverLogs.map((log, i) => (
                 <div key={i} className="flex gap-3">
@@ -464,9 +425,6 @@ const SuperAdminDashboard: React.FC = () => {
             </div>
           </div>
           <div className="flex gap-3">
-            <Button variant="outline" className="flex-1" onClick={() => showToast('Logs exported', 'success')}>
-              Export Logs
-            </Button>
             <Button variant="secondary" onClick={() => setIsServerLogsOpen(false)}>
               Close
             </Button>

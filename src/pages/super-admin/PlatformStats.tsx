@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { TrendingUp, TrendingDown, Users, Award, Download, Calendar, RefreshCw, IndianRupee } from 'lucide-react';
+import { Users, Award, Download, RefreshCw, IndianRupee } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Loader from '../../components/common/Loader';
 import { useToast } from '../../context/ToastContext';
 import { getPlatformStatsApi, getRevenueApi } from '../../api/superadminApi';
+import RegistrationChart from '../../components/ui/RegistrationChart';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const UserPlus: React.FC<{ className?: string }> = ({ className }) => (
   <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -18,7 +21,6 @@ const UserPlus: React.FC<{ className?: string }> = ({ className }) => (
 const PlatformStats: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [dateRange, setDateRange] = useState('month');
   const [statsData, setStatsData] = useState<any>(null);
   const [revenueData, setRevenueData] = useState<any>(null);
   const { showToast } = useToast();
@@ -42,10 +44,13 @@ const PlatformStats: React.FC = () => {
         getPlatformStatsApi(),
         getRevenueApi(),
       ]);
+      if (!statsRes?.success || !revenueRes?.success) throw new Error("Stats unavailable");
       setStatsData(statsRes.data);
       setRevenueData(revenueRes.data);
+      return true;
     } catch (error) {
       showToast('Failed to load platform stats', 'error');
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -58,25 +63,34 @@ const PlatformStats: React.FC = () => {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await loadStats();
-      showToast('Stats refreshed successfully', 'success');
+      if (await loadStats()) showToast('Stats refreshed successfully', 'success');
     } finally {
       setIsRefreshing(false);
     }
   };
 
-  const handleExport = (type: 'pdf' | 'excel') => {
-    showToast(`Report exported as ${type.toUpperCase()} successfully`, 'success');
+  const handleExport = (type: 'pdf' | 'csv') => {
+    if (!statsData || !revenueData) return;
+    try {
+      const rows: (string|number)[][] = [
+        ['Metric','Value'],['Total users',statsData.users.total],['Active accounts',statsData.users.active],['Admins',statsData.users.admins],['Super admins',statsData.users.superAdmins],['Total students',statsData.users.students],['Total courses',statsData.courses.total],['Published courses',statsData.courses.published],['Pending courses',statsData.courses.pending],['Total enrollments',statsData.courses.totalEnrollments],['Estimated enrollment value (INR, not payments)',revenueData.totalRevenue],['Monthly registrations (UTC)','Count'],...(statsData.monthlyGrowth||[]).map((m:any)=>[m.key,m.registrations])
+      ];
+      const filename=`coursehive-statistics-${new Date().toISOString().slice(0,10)}`;
+      if (type==='pdf') {const doc=new jsPDF();doc.text('CourseHive platform statistics',14,16);autoTable(doc,{head:[rows[0]],body:rows.slice(1),startY:24});doc.save(filename+'.pdf');}
+      else {const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+      showToast('Report download requested', 'success');
+    } catch {showToast('Report export failed','error');}
   };
 
   if (isLoading) return <Loader text="Loading platform stats..." />;
+  if (!statsData || !revenueData) return <Card><p>Platform statistics unavailable.</p><Button onClick={handleRefresh}>Retry</Button></Card>;
 
   // ─── REAL API DATA ────────────────────────────────────────────────────────
   const stats = [
-    { title: 'Total Enrollments', value: formatNumber(statsData?.courses?.totalEnrollments ?? 0), change: '+Live', up: true, icon: Users },
-    { title: 'Total Students', value: formatNumber(statsData?.users?.students ?? 0), change: '+Live', up: true, icon: UserPlus },
-    { title: 'Published Courses', value: formatNumber(statsData?.courses?.published ?? 0), change: '+Live', up: true, icon: Award },
-    { title: 'Total Revenue', value: formatCurrency(revenueData?.totalRevenue ?? 0), change: '+Live', up: true, icon: IndianRupee },
+    { title: 'Total Enrollments', value: formatNumber(statsData?.courses?.totalEnrollments ?? 0), change: 'All time', icon: Users },
+    { title: 'Total Students', value: formatNumber(statsData?.users?.students ?? 0), change: 'All time', icon: UserPlus },
+    { title: 'Published Courses', value: formatNumber(statsData?.courses?.published ?? 0), change: 'All time', icon: Award },
+    { title: 'Estimated enrollment value', value: formatCurrency(revenueData?.totalRevenue ?? 0), change: 'All time', icon: IndianRupee },
   ];
 
   const topCourses = (revenueData?.courseRevenue || []).slice(0, 4).map((c: any) => ({
@@ -87,38 +101,16 @@ const PlatformStats: React.FC = () => {
     revenue: c.revenue,
   }));
 
-  // Monthly growth — use real data if available, fallback to empty array
-  const monthlyStats: { month: string; active: number; growth: number }[] =
-    statsData?.monthlyGrowth?.length
-      ? statsData.monthlyGrowth
-      : [];
-  const maxActive = monthlyStats.length > 0 ? Math.max(...monthlyStats.map((s) => s.active)) : 1;
-  // ─────────────────────────────────────────────────────────────────────────
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">Platform Statistics</h1>
-          <p className="page-subtitle">Detailed analytics and growth metrics</p>
+          <p className="page-subtitle">All-time totals and registration trends. Enrollment value is not collected revenue.</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          {/* Date Range Filter — UI only (filter wired to state, API doesn't support it yet) */}
-          <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
-            <Calendar className="w-4 h-4 text-gray-400" />
-            <select
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value)}
-              className="border-none bg-transparent text-sm font-medium text-gray-700 focus:outline-none cursor-pointer"
-            >
-              <option value="week">This Week</option>
-              <option value="month">This Month</option>
-              <option value="quarter">This Quarter</option>
-              <option value="year">This Year</option>
-            </select>
-          </div>
-
+          <span className="self-center text-sm text-gray-500">All-time totals · 12-month chart</span>
           <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing}>
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             Refresh
@@ -128,8 +120,8 @@ const PlatformStats: React.FC = () => {
             <Button variant="outline" onClick={() => handleExport('pdf')}>
               <Download className="w-4 h-4" /> PDF
             </Button>
-            <Button variant="outline" onClick={() => handleExport('excel')}>
-              <Download className="w-4 h-4" /> Excel
+            <Button variant="outline" onClick={() => handleExport('csv')}>
+              <Download className="w-4 h-4" /> CSV
             </Button>
           </div>
         </div>
@@ -143,8 +135,7 @@ const PlatformStats: React.FC = () => {
               <div className="p-2 bg-gray-100 rounded-lg text-gray-700 group-hover:bg-black group-hover:text-white transition-colors">
                 <stat.icon className="w-5 h-5" />
               </div>
-              <div className={`flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full ${stat.up ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
-                {stat.up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+              <div className="text-xs font-medium px-2 py-1 rounded-full bg-gray-100 text-gray-600">
                 {stat.change}
               </div>
             </div>
@@ -157,59 +148,17 @@ const PlatformStats: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Monthly Growth Chart — real API data */}
         <Card className="flex flex-col h-full">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-lg font-bold text-gray-900">User Activity Growth</h3>
-              <p className="text-sm text-gray-500">Monthly active users trend</p>
-            </div>
-            <div className="flex gap-4">
-              <span className="flex items-center gap-1 text-xs font-medium text-gray-500">
-                <div className="w-2 h-2 bg-black rounded-full" /> Active
-              </span>
-              <span className="flex items-center gap-1 text-xs font-medium text-gray-500">
-                <div className="w-2 h-2 bg-gray-200 rounded-full" /> Inactive
-              </span>
-            </div>
-          </div>
-
-          {monthlyStats.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
-              No monthly data available
-            </div>
-          ) : (
-            <div className="flex-1 flex items-end justify-between gap-3 h-64 px-2 pt-4">
-              {monthlyStats.map((stat) => (
-                <div key={stat.month} className="w-full flex flex-col justify-end gap-2 group cursor-pointer relative">
-                  {/* Tooltip */}
-                  <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-black text-white text-[10px] py-1 px-2 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">
-                    {stat.active} Users ({stat.growth}% growth)
-                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-black rotate-45" />
-                  </div>
-                  {/* Bar */}
-                  <div
-                    className="w-full bg-black rounded-t-sm opacity-80 group-hover:opacity-100 transition-all group-hover:bg-emerald-600"
-                    style={{ height: `${(stat.active / maxActive) * 100}%` }}
-                  />
-                  {/* Label */}
-                  <span className="text-xs font-medium text-gray-400 text-center group-hover:text-black transition-colors">
-                    {stat.month}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="mb-6"><h3 className="text-lg font-bold text-gray-900">User Registration Growth</h3><p className="text-sm text-gray-500">New accounts by month · last 12 months (UTC)</p></div>
+          <RegistrationChart months={statsData.monthlyGrowth}/>
         </Card>
 
         {/* Top Courses — real API data */}
         <Card className="flex flex-col h-full">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-lg font-bold text-gray-900">Top Performing Courses</h3>
-              <p className="text-sm text-gray-500">Based on engagement and revenue</p>
+              <h3 className="text-lg font-bold text-gray-900">Top Courses by Enrollment</h3>
+              <p className="text-sm text-gray-500">Enrollment counts and current list-price estimates (not payments)</p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => showToast('Redirecting to all courses...', 'info')}>
-              View All
-            </Button>
           </div>
 
           {topCourses.length === 0 ? (
@@ -251,6 +200,9 @@ const PlatformStats: React.FC = () => {
             { label: 'Total Courses', value: statsData?.courses?.total ?? 0, color: 'text-blue-600', bg: 'bg-blue-50' },
             { label: 'Published Courses', value: statsData?.courses?.published ?? 0, color: 'text-green-600', bg: 'bg-green-50' },
             { label: 'Pending Approval', value: statsData?.courses?.pending ?? 0, color: 'text-orange-600', bg: 'bg-orange-50' },
+            { label: 'Draft', value: statsData.courses.draft ?? 0, color: 'text-gray-600', bg: 'bg-gray-50' },
+            { label: 'Rejected', value: statsData.courses.rejected ?? 0, color: 'text-red-600', bg: 'bg-red-50' },
+            { label: 'Archived', value: statsData.courses.archived ?? 0, color: 'text-gray-600', bg: 'bg-gray-50' },
           ].map((item, i) => (
             <div key={i} className={`${item.bg} rounded-xl p-6 text-center`}>
               <p className={`text-3xl font-black ${item.color}`}>{formatNumber(item.value)}</p>

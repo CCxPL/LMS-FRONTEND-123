@@ -3,7 +3,7 @@ import axiosInstance from '../api/axiosInstance';
 export const certificateService = {
   getMyRequests: async () => {
     const res = await axiosInstance.get('/certificates/my');
-    return res.data?.data?.certificates || [];
+    return (res.data?.data?.certificates || []).filter((c: {bulkIssued?:boolean})=>!c.bulkIssued);
   },
 
   requestCertificate: async (courseId: string) => {

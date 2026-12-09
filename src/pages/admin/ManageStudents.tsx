@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, Ban, CheckCircle, Eye, Pencil, Trash2, Filter, Download, RefreshCw } from 'lucide-react';
+import { Search, Ban, CheckCircle, Eye, Pencil, Trash2, Filter, Download, RefreshCw, Plus } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
@@ -7,7 +7,8 @@ import Modal from '../../components/ui/Modal';
 import Loader from '../../components/common/Loader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../context/ToastContext';
-import { getAdminStudentsApi } from '../../api/adminApi';
+import { csvCell } from '../../utils/userImport';
+import { getAdminStudentsApi, createStudentByAdminApi } from '../../api/adminApi';
 import { updateUserApi, deleteUserApi } from '../../api/userApi';
 
 const ManageStudents: React.FC = () => {
@@ -29,8 +30,12 @@ const ManageStudents: React.FC = () => {
   const [confirmAction, setConfirmAction] = useState<{ student: any; action: 'suspend' | 'activate' | 'delete' } | null>(null);
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', grade: '' });
   const { showToast } = useToast();
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [addData, setAddData] = useState({name:'',email:'',password:'',phone:'',grade:''});
+  const [counts,setCounts] = useState({total:0,active:0,suspended:0});
 
-  useEffect(() => { loadStudents(1); }, []);
+
 
   // ─── TERA: search/filter change pe page 1 reset ───────────────────────────
   useEffect(() => {
@@ -45,13 +50,17 @@ const ManageStudents: React.FC = () => {
         page,
         limit: LIMIT,
         search: searchTerm || undefined,
+        status: statusFilter,
       });
       setStudents(res.data?.students || []);
+      setCounts(res.data?.counts || {total:0,active:0,suspended:0});
       setTotalPages(res.data?.pagination?.pages || 1);
       setTotalStudents(res.data?.pagination?.total || 0);
       setCurrentPage(page);
+      return true;
     } catch {
       showToast('Failed to load students', 'error');
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -59,9 +68,9 @@ const ManageStudents: React.FC = () => {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await loadStudents(1);
+    const loaded = await loadStudents(1);
     setIsRefreshing(false);
-    showToast('Students refreshed', 'success');
+    if (loaded) showToast('Students refreshed', 'success');
   };
 
   const handleStatusChange = async (student: any, newStatus: 'active' | 'suspended') => {
@@ -73,6 +82,7 @@ const ManageStudents: React.FC = () => {
           : s
       ));
       showToast(`Student ${newStatus === 'active' ? 'activated' : 'suspended'}`, 'success');
+      await loadStudents(1);
     } catch {
       showToast('Failed to update student', 'error');
     }
@@ -85,31 +95,30 @@ const ManageStudents: React.FC = () => {
       setStudents(prev => prev.filter(s => (s._id || s.id) !== (student._id || student.id)));
       setTotalStudents(prev => prev - 1);
       showToast(`Student "${student.name}" deleted`, 'info');
+      await loadStudents(1);
     } catch {
       showToast('Failed to delete student', 'error');
     }
     setConfirmAction(null);
   };
 
-  const handleEditStudent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editStudent) return;
+  const handleAddStudent = async (e: React.FormEvent) => {
+    e.preventDefault(); if (saving) return; setSaving(true);
     try {
-      await updateUserApi(editStudent._id || editStudent.id, {
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        grade: formData.grade,
-      });
-      setStudents(prev => prev.map(s =>
-        (s._id || s.id) === (editStudent._id || editStudent.id) ? { ...s, ...formData } : s
-      ));
-      showToast('Student updated', 'success');
-    } catch {
-      showToast('Failed to update student', 'error');
-    }
-    setEditStudent(null);
-    setFormData({ name: '', email: '', phone: '', grade: '' });
+      await createStudentByAdminApi(addData);
+      setShowAddModal(false); setAddData({name:'',email:'',password:'',phone:'',grade:''});
+      showToast('Student account created', 'success'); await loadStudents(1);
+    } catch(error: any) { showToast(error?.response?.data?.message || 'Failed to add student','error'); }
+    finally { setSaving(false); }
+  };
+  const handleEditStudent = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!editStudent || saving) return; setSaving(true);
+    try {
+      await updateUserApi(editStudent._id || editStudent.id, formData);
+      setEditStudent(null); setFormData({name:'',email:'',phone:'',grade:''});
+      showToast('Student updated','success'); await loadStudents(currentPage);
+    } catch(error: any) { showToast(error?.response?.data?.message || 'Failed to update student','error'); }
+    finally { setSaving(false); }
   };
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -138,9 +147,9 @@ const ManageStudents: React.FC = () => {
         s.name, s.email,
         s.isActive ? 'active' : 'suspended',
         s.enrolledCourses ?? 0,
-        `${s.averageScore ?? 0}%`,
+        s.averageScore == null ? 'N/A' : `${s.averageScore}%`,
         s.grade || 'N/A',
-      ].join(','))
+      ].map(csvCell).join(','))
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -148,14 +157,11 @@ const ManageStudents: React.FC = () => {
     a.href = url;
     a.download = 'students-export.csv';
     a.click();
+    URL.revokeObjectURL(url);
     showToast('Students exported', 'success');
   };
 
-  const stats = {
-    total: totalStudents,
-    active: students.filter(s => s.isActive).length,
-    suspended: students.filter(s => !s.isActive).length,
-  };
+  const stats = counts;
 
   if (isLoading) return <Loader text="Loading students..." />;
 
@@ -168,11 +174,12 @@ const ManageStudents: React.FC = () => {
           <p className="text-gray-500 text-sm mt-1">View and manage student accounts</p>
         </div>
         <div className="flex gap-2">
+          <Button onClick={() => setShowAddModal(true)}><Plus className="w-4 h-4" /> Add Student</Button>
           <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing}>
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>
           <Button variant="outline" onClick={handleExport}>
-            <Download className="w-4 h-4" /> Export
+            <Download className="w-4 h-4" /> Export page
           </Button>
         </div>
       </div>
@@ -275,7 +282,7 @@ const ManageStudents: React.FC = () => {
                           (student.averageScore ?? 0) >= 60 ? 'text-amber-600' :
                             'text-red-600'
                           }`}>
-                          {student.averageScore ?? 0}%
+                          {student.averageScore == null ? 'N/A' : `${student.averageScore}%`}
                         </span>
                       </td>
                       <td className="px-4 py-4 text-center">
@@ -403,7 +410,7 @@ const ManageStudents: React.FC = () => {
                   (viewStudent.averageScore ?? 0) >= 60 ? 'text-amber-600' :
                     'text-red-600'
                   }`}>
-                  {viewStudent.averageScore ?? 0}%
+                  {viewStudent.averageScore == null ? 'N/A' : `${viewStudent.averageScore}%`}
                 </p>
                 <p className="text-sm text-gray-500">Avg Score</p>
               </div>
@@ -439,6 +446,17 @@ const ManageStudents: React.FC = () => {
         )}
       </Modal>
 
+      <Modal isOpen={showAddModal} onClose={() => { if (!saving) { setShowAddModal(false); setAddData({name:'',email:'',password:'',phone:'',grade:''}); } }} title="Add Student">
+        <form onSubmit={handleAddStudent} className="space-y-4">
+          <Input label="Full Name" value={addData.name} maxLength={100} onChange={e => setAddData({...addData,name:e.target.value})} required />
+          <Input label="Email" type="email" value={addData.email} maxLength={150} onChange={e => setAddData({...addData,email:e.target.value})} required />
+          <Input label="Initial Password" type="password" autoComplete="new-password" minLength={12} helperText="At least 12 characters. Share privately with the student." value={addData.password} onChange={e => setAddData({...addData,password:e.target.value})} required />
+          <Input label="Phone" value={addData.phone} maxLength={40} onChange={e => setAddData({...addData,phone:e.target.value})} />
+          <Input label="Grade" value={addData.grade} maxLength={30} onChange={e => setAddData({...addData,grade:e.target.value})} />
+          <Button type="submit" fullWidth isLoading={saving}>Create Student</Button>
+        </form>
+      </Modal>
+
       {/* Edit Modal */}
       <Modal
         isOpen={!!editStudent}
@@ -449,9 +467,9 @@ const ManageStudents: React.FC = () => {
           <Input label="Full Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required />
           <Input label="Email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required />
           <Input label="Phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} />
-          <Input label="Grade" value={formData.grade} onChange={(e) => setFormData({ ...formData, grade: e.target.value })} placeholder="e.g., A, B+, C" />
+          <Input label="Grade" maxLength={30} value={formData.grade} onChange={(e) => setFormData({ ...formData, grade: e.target.value })} placeholder="e.g., A, B+, C" />
           <div className="flex gap-3 pt-4">
-            <Button type="submit" className="flex-1">Save Changes</Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>Save Changes</Button>
             <Button type="button" variant="secondary" onClick={() => { setEditStudent(null); setFormData({ name: '', email: '', phone: '', grade: '' }); }}>
               Cancel
             </Button>

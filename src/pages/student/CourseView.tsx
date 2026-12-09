@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { isTextLesson } from "../../utils/media";
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, CheckCircle, Circle, Play, FileText,
@@ -14,7 +15,7 @@ import Card from '../../components/ui/Card';
 import DiscussionBoard from '../../components/ui/DiscussionBoard';
 import Leaderboard from '../../components/ui/Leaderboard';
 import { getCourseByIdApi } from '../../api/courseApi';
-import { markLectureCompleteApi, getCourseProgressApi } from '../../api/studentApi';
+import { markLectureCompleteApi, getCourseProgressApi, saveLessonPositionApi } from '../../api/studentApi';
 import axiosInstance from '../../api/axiosInstance';
 
 interface Lesson {
@@ -23,8 +24,10 @@ interface Lesson {
   type: 'video' | 'text';
   duration: string;
   completed: boolean;
+  positionSeconds: number;
   src?: string;
   content?: string;
+  moduleName?:string;
 }
 
 // ✅ Real discussion shape from backend
@@ -44,6 +47,10 @@ const CourseView: React.FC = () => {
   const { user } = useAuth();
 
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const marking=useRef(new Set<string>());
+  const loadVersion=useRef(0);
+  const [savingLesson,setSavingLesson]=useState('');
+  const [courseError,setCourseError]=useState('');
   const [courseTitle, setCourseTitle] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [activeLessonId, setActiveLessonId] = useState<string>('');
@@ -61,7 +68,8 @@ const CourseView: React.FC = () => {
   // ─────────────────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    loadCourse();
+    void loadCourse();
+    return ()=>{loadVersion.current++;};
   }, [id]);
 
   // ✅ Load inline comments when active lesson changes
@@ -74,65 +82,55 @@ const CourseView: React.FC = () => {
   // ─── API LOGIC ────────────────────────────────────────────────────────────
   const loadCourse = async () => {
     if (!id) return;
+    const version=++loadVersion.current;
+    setIsLoading(true);setCourseError('');setLessons([]);
     try {
-      const courseRes = await getCourseByIdApi(id);
+      const [courseRes, progressRes] = await Promise.all([getCourseByIdApi(id), getCourseProgressApi(id)]);
+      if(version!==loadVersion.current)return;
       const { course, videos } = courseRes.data;
       setCourseTitle(course.title);
-
-      // ✅ FIX: DB se completed videos fetch karo
-      let completedVideoIds: string[] = [];
-      try {
-        await getCourseProgressApi(id);
-        // Backend returns watched video ids or we match by count
-        // progressRes.data.progress.videos.completed = count
-        // We need to get which specific videos are completed
-        // So fetch from VideoProgress via student route
-        const vpRes = await axiosInstance.get(`/student/completed-videos/${id}`);
-        completedVideoIds = vpRes.data?.data?.completedVideoIds || [];
-      } catch {
-        // If endpoint doesn't exist yet, fall back to empty
-        completedVideoIds = [];
-      }
-
+      const {completedVideoIds=[],positions={},lastLessonId}=progressRes.data;
       const allLessons: Lesson[] = (videos || []).map((v: any) => ({
         id: v._id || v.id,
         title: v.title,
-        type: 'video' as const,
-        duration: v.duration || '0:00',
+        type: isTextLesson(v) ? 'text' as const : 'video' as const,
+        duration: String(v.duration || 0)+' sec',
         // ✅ FIX: DB se completed status
         completed: completedVideoIds.includes(v._id || v.id),
+        positionSeconds: Number(positions[v._id || v.id]) || 0,
         src: v.videoUrl || v.src,
         content: v.description,
+        moduleName:course.modules?.find((m:any)=>m.id===v.moduleId)?.title || undefined,
       }));
 
       setLessons(allLessons);
       if (allLessons.length > 0) {
-        setActiveLessonId(allLessons[0].id);
+        setActiveLessonId(allLessons.find(l=>l.id===lastLessonId&&!l.completed)?.id || allLessons.find(l=>!l.completed)?.id || allLessons[0].id);
       }
     } catch (error) {
+      if(version!==loadVersion.current)return;
+      setCourseError('Unable to load course or your progress. Check enrollment and retry.');
       showToast('Failed to load course content', 'error');
     } finally {
-      setIsLoading(false);
+      if(version===loadVersion.current)setIsLoading(false);
     }
   };
 
   const markComplete = async (lessonId: string) => {
-    if (!id) return;
+    if (!id || marking.current.size>0 || lessons.find(l=>l.id===lessonId)?.completed) return;
+    marking.current.add(lessonId);setSavingLesson(lessonId);
     try {
-      await markLectureCompleteApi({ videoId: lessonId, courseId: id });
-      setLessons(prev =>
-        prev.map(l => l.id === lessonId ? { ...l, completed: true } : l)
-      );
-      const currentIndex = lessons.findIndex(l => l.id === lessonId);
-      if (currentIndex < lessons.length - 1) {
-        showToast('Lesson completed! Moving to next...', 'success');
-        setTimeout(() => setActiveLessonId(lessons[currentIndex + 1].id), 1000);
-      } else {
-        showToast('Course Completed! 🎉', 'success');
-      }
-    } catch {
-      showToast('Failed to mark lesson complete', 'error');
-    }
+      const res=await markLectureCompleteApi({videoId:lessonId,courseId:id});
+      const ids:string[]=res.data.completedVideoIds;
+      setLessons(prev=>prev.map(l=>({...l,completed:l.completed||ids.includes(l.id)})));
+      showToast(res.data.percentage===100?'Course completed!':'Lesson completed!', 'success');
+    } catch (e:any) { showToast(e?.response?.data?.message || 'Failed to mark lesson complete. Try again.', 'error'); }
+    finally {marking.current.delete(lessonId);setSavingLesson('');}
+  };
+  const savePosition=async(lessonId:string,seconds:number)=>{
+    if(!id)return;
+    await saveLessonPositionApi(id,lessonId,seconds);
+    setLessons(prev=>prev.map(l=>l.id===lessonId?{...l,positionSeconds:seconds}:l));
   };
 
   // ✅ FIX: Inline comments real API — topic = video ID
@@ -178,7 +176,7 @@ const CourseView: React.FC = () => {
 
   const currentLesson = lessons.find(l => l.id === activeLessonId) || lessons[0];
   const completedCount = lessons.filter(l => l.completed).length;
-  const progress = lessons.length > 0 ? Math.round((completedCount / lessons.length) * 100) : 0;
+  const progress = lessons.length > 0 ? Math.floor((completedCount / lessons.length) * 100) : 0;
 
   const currentIndex = lessons.findIndex(l => l.id === activeLessonId);
   const prevLesson = currentIndex > 0 ? lessons[currentIndex - 1] : null;
@@ -225,6 +223,8 @@ const CourseView: React.FC = () => {
   // ─────────────────────────────────────────────────────────────────────────
 
   if (isLoading) return <Loader text="Loading course content..." fullScreen />;
+
+  if(courseError)return <div role="alert" className="p-8 text-center"><p>{courseError}</p><Button className="mt-3" onClick={loadCourse}>Retry</Button></div>;
 
   if (lessons.length === 0) {
     return (
@@ -320,7 +320,7 @@ const CourseView: React.FC = () => {
           {lessons.map((l, i) => (
             <button
               key={l.id}
-              onClick={() => { setActiveLessonId(l.id); setActiveTab('content'); }}
+              onClick={() => { setActiveLessonId(l.id); setActiveTab('content'); setContentType(l.type==='text'?'notes':'videos'); }}
               className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-all ${activeLessonId === l.id ? 'bg-black text-white' : 'hover:bg-gray-100 text-gray-700'
                 }`}
             >
@@ -333,7 +333,7 @@ const CourseView: React.FC = () => {
               </div>
               <div className="flex-1 min-w-0">
                 <p className={`text-sm font-medium truncate ${activeLessonId === l.id ? 'text-white' : 'text-gray-900'}`}>
-                  {i + 1}. {l.title}
+                  {i + 1}. {l.moduleName ? `${l.moduleName} — ` : ''}{l.title}
                 </p>
                 <span className={`text-xs flex items-center gap-1 mt-1 ${activeLessonId === l.id ? 'text-gray-400' : 'text-gray-500'}`}>
                   {l.type === 'video' ? <Play className="w-3 h-3" /> : <FileText className="w-3 h-3" />}
@@ -386,10 +386,10 @@ const CourseView: React.FC = () => {
                 : 'bg-black text-white hover:bg-gray-800'
                 }`}
               onClick={() => currentLesson && !currentLesson.completed && markComplete(currentLesson.id)}
-              disabled={currentLesson?.completed}
+              disabled={!!savingLesson || currentLesson?.completed}
             >
               <CheckCircle className="w-4 h-4" />
-              {currentLesson?.completed ? 'Completed' : 'Mark Complete'}
+              {savingLesson ? 'Saving...' : currentLesson?.completed ? 'Completed' : 'Mark Complete'}
             </button>
           </div>
         </header>
@@ -453,7 +453,7 @@ const CourseView: React.FC = () => {
 
                 <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
                   <div className="aspect-video bg-black">
-                    <VideoPlayer src={currentLesson.src} title={currentLesson.title} />
+                    {currentLesson.type==='video'?<VideoPlayer key={currentLesson.id} lessonId={currentLesson.id} title={currentLesson.title} initialPosition={currentLesson.completed?0:currentLesson.positionSeconds} onSavePosition={seconds=>savePosition(currentLesson.id,seconds)} onComplete={()=>{void markComplete(currentLesson.id);}}/>:<div className="bg-white p-4 text-gray-700">This is a text lesson. Open Class Notes to read it.</div>}
                   </div>
                   <div className="p-6">
                     <p className="text-gray-600 mb-4">{currentLesson.duration} duration</p>

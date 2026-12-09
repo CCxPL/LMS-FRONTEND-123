@@ -1,3 +1,5 @@
+import { mediaUrl } from "../../utils/media";
+import { courseStatus, enrollmentCount } from '../../utils/courseStatus';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Users, Clock, Edit, Eye, Search, Filter, RefreshCw, MoreVertical, Star, Layers } from 'lucide-react';
@@ -83,7 +85,7 @@ const TeacherMyCourses: React.FC = () => {
     const matchesSearch =
       c.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (c.category || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const isPublished = c.isPublished ? 'published' : 'draft';
+    const isPublished = courseStatus(c);
     const matchesStatus = statusFilter === 'all' || isPublished === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -91,9 +93,9 @@ const TeacherMyCourses: React.FC = () => {
   const stats = {
     total: courses.length,
     published: courses.filter(c => c.isPublished).length,
-    draft: courses.filter(c => !c.isPublished).length,
+    draft: courses.filter(c => courseStatus(c) === 'draft').length,
     totalStudents: new Set(
-      courses.flatMap(c => (c.enrolledStudents || []).map((s: any) => s._id || s))
+      courses.flatMap(c => (c.enrollments || c.enrolledStudents || []).map((s: any) => s.userId || s._id || s))
     ).size,
   };
 
@@ -158,6 +160,9 @@ const TeacherMyCourses: React.FC = () => {
               <option value="all">All Status</option>
               <option value="published">Published</option>
               <option value="draft">Draft</option>
+              <option value="pending">Pending Approval</option>
+              <option value="rejected">Rejected</option>
+              <option value="archived">Archived</option>
               <option value="pending">Pending</option>
             </select>
           </div>
@@ -187,7 +192,7 @@ const TeacherMyCourses: React.FC = () => {
                 onClick={() => navigate(`/teacher/course/${course._id || course.id}`)}
               >
                 {course.thumbnail ? (
-                  <img src={course.thumbnail} alt={course.title} className="w-full h-full object-cover rounded-lg" />
+                  <img src={mediaUrl(course.thumbnail)} alt={course.title} className="w-full h-full object-cover rounded-lg" />
                 ) : (
                   <span className="text-4xl">📚</span>
                 )}
@@ -202,7 +207,7 @@ const TeacherMyCourses: React.FC = () => {
                 <div className="flex items-center gap-2 mb-2">
                   <span className={`text-xs font-medium px-2 py-1 rounded-full ${course.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
                     }`}>
-                    {course.isPublished ? 'published' : 'draft'}
+                    {courseStatus(course)}
                   </span>
                   <span className="text-xs font-medium px-2 py-1 rounded-full bg-gray-100 text-gray-700 capitalize">
                     {course.level}
@@ -226,7 +231,7 @@ const TeacherMyCourses: React.FC = () => {
                 {/* Stats */}
                 <div className="flex items-center gap-4 text-sm text-gray-400">
                   <span className="flex items-center gap-1">
-                    <Users className="w-4 h-4" /> {course.enrolledStudents?.length || 0}
+                    <Users className="w-4 h-4" /> {enrollmentCount(course)}
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="w-4 h-4" /> {course.duration || 'N/A'}

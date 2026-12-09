@@ -1,11 +1,15 @@
+import { mediaUrl, seconds, isTextLesson } from "../../utils/media";
+import VideoPlayer from "../../components/ui/VideoPlayer";
+import { courseStatus, enrollmentCount } from '../../utils/courseStatus';
+import { createModuleApi } from '../../api/moduleApi';
 // src/pages/teacher/CourseDetail.tsx
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, BookOpen, Users, Star,
   Play, FileText, Edit, Trash2, Eye, Plus,
-  CheckCircle, Upload, Calendar, Clock, Video,
-  FileDown, XCircle, UploadCloud, BarChart, Settings
+  CheckCircle, Upload, Video,
+  XCircle, UploadCloud, BarChart, Settings
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -31,6 +35,7 @@ const CourseDetail: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'overview' | 'content' | 'upload' | 'students' | 'analytics'>('overview');
   const [showEditModal, setShowEditModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [newModuleTitle,setNewModuleTitle]=useState('');
 
   // Course edit fields
   const [editTitle, setEditTitle] = useState('');
@@ -38,6 +43,10 @@ const CourseDetail: React.FC = () => {
   const [editPrice, setEditPrice] = useState('');
   const [editLevel, setEditLevel] = useState('');
   const [editDuration, setEditDuration] = useState('');
+  const [editThumbnail,setEditThumbnail]=useState<File|null>(null);
+  const [editLessonFile,setEditLessonFile]=useState<File|null>(null);
+  const [editLessonUrl,setEditLessonUrl]=useState('');
+  const [previewVideo,setPreviewVideo]=useState<any>(null);
 
   // Lesson edit state
   const [editingLesson, setEditingLesson] = useState<{ moduleId: string; lesson: any } | null>(null);
@@ -51,14 +60,14 @@ const CourseDetail: React.FC = () => {
   // Upload states
   const [uploadType, setUploadType] = useState<'video' | 'text'>('video');
   const [uploadTitle, setUploadTitle] = useState('');
-  const [notesInputType, setNotesInputType] = useState<'type' | 'pdf'>('type');
+  const [uploadUrl,setUploadUrl]=useState('');
+  const [uploadModule,setUploadModule]=useState('');
+  const [uploadDuration,setUploadDuration]=useState('0');
   const [uploadContentText, setUploadContentText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isScheduled, setIsScheduled] = useState(false);
-  const [scheduleDate, setScheduleDate] = useState('');
 
   useEffect(() => {
     loadCourse();
@@ -93,14 +102,17 @@ const CourseDetail: React.FC = () => {
     if (!editTitle.trim()) { showToast('Title cannot be empty', 'error'); return; }
     setIsSaving(true);
     try {
+      let thumbnail=course.thumbnail || '';
+      if(editThumbnail){const result=await uploadImageApi(editThumbnail);thumbnail=result.data?.url;if(!thumbnail)throw new Error('Thumbnail upload failed');}
       await updateCourseApi(id!, {
+        thumbnail,
         title: editTitle,
         description: editDesc,
         price: parseFloat(editPrice) || 0,
         level: editLevel,
         duration: editDuration,
       });
-      setCourse({ ...course, title: editTitle, description: editDesc, price: parseFloat(editPrice) || 0, level: editLevel, duration: editDuration });
+      setEditThumbnail(null);await loadCourse();
       setShowEditModal(false);
       showToast('Course updated successfully!', 'success');
     } catch {
@@ -111,14 +123,22 @@ const CourseDetail: React.FC = () => {
   };
 
   const handleTogglePublish = async () => {
-    if (!course) return;
+    if (!course || isSaving) return;
+    setIsSaving(true);
     try {
-      await updateCourseApi(id!, { isPublished: !course.isPublished });
-      setCourse({ ...course, isPublished: !course.isPublished });
-      showToast(`Course ${!course.isPublished ? 'published' : 'unpublished'}`, 'success');
-    } catch {
-      showToast('Failed to update course', 'error');
-    }
+      const next = courseStatus(course) === 'pending' ? 'DRAFT' : 'PENDING';
+      await updateCourseApi(id!, { status: next });
+      await loadCourse();
+      showToast(next === 'DRAFT' ? 'Submission withdrawn' : 'Course submitted for approval', 'success');
+    } catch (error: any) { showToast(error?.response?.data?.message || 'Failed to update course', 'error'); }
+    finally { setIsSaving(false); }
+  };
+  const addModuleToCourse = async () => {
+    if (!newModuleTitle.trim() || isSaving) return;
+    setIsSaving(true);
+    try { await createModuleApi({courseId:id!,title:newModuleTitle.trim()});setNewModuleTitle('');await loadCourse();showToast('Module created','success'); }
+    catch (error:any) { showToast(error?.response?.data?.message || 'Failed to create module','error'); }
+    finally { setIsSaving(false); }
   };
 
   // ✅ FIX: Real upload API — video ya PDF file upload + video record create
@@ -129,10 +149,8 @@ const CourseDetail: React.FC = () => {
       showToast('Please select a valid video file (MP4/WebM)', 'error');
       return;
     }
-    if (uploadType === 'text' && notesInputType === 'pdf' && file.type !== 'application/pdf') {
-      showToast('Please select a valid PDF file', 'error');
-      return;
-    }
+    if(file.size>500*1024*1024){showToast('Maximum video size is 500 MB','error');return;}
+    setUploadUrl('');
     setSelectedFile(file);
   };
 
@@ -144,75 +162,18 @@ const CourseDetail: React.FC = () => {
 
   // ✅ FIX: Real upload — video file upload karo phir video record banao
   const handleUploadContent = async () => {
-    if (!uploadTitle.trim()) {
-      showToast('Please enter a title', 'error');
-      return;
-    }
-    if (uploadType === 'video' && !selectedFile) {
-      showToast('Please select a video file', 'error');
-      return;
-    }
-    if (uploadType === 'text' && notesInputType === 'pdf' && !selectedFile) {
-      showToast('Please upload a PDF file', 'error');
-      return;
-    }
-    if (uploadType === 'text' && notesInputType === 'type' && !uploadContentText.trim()) {
-      showToast('Please write some notes', 'error');
-      return;
-    }
-
-    setIsUploading(true);
-    setUploadProgress(10);
-
-    try {
-      let fileUrl = '';
-
-      if (selectedFile) {
-        setUploadProgress(30);
-        if (uploadType === 'video') {
-          const uploadRes = await uploadVideoApi(selectedFile);
-          fileUrl = uploadRes.data?.url || '';
-        } else {
-          const uploadRes = await uploadImageApi(selectedFile);
-          fileUrl = uploadRes.data?.url || '';
-        }
-        setUploadProgress(70);
-      }
-
-      // Create video/note record in DB
-      await createVideoApi({
-        title: uploadTitle,
-        videoUrl: fileUrl || uploadContentText,
-        courseId: id!,
-        description: uploadType === 'text' ? uploadContentText : '',
-        order: videos.length + 1,
-      });
-
-      setUploadProgress(100);
-      showToast(
-        isScheduled
-          ? `Scheduled for ${new Date(scheduleDate).toLocaleString()}`
-          : 'Content published successfully!',
-        'success'
-      );
-
-      // Reset form
-      setUploadTitle('');
-      setUploadContentText('');
-      setSelectedFile(null);
-      setUploadProgress(0);
-      setIsScheduled(false);
-      setScheduleDate('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setActiveTab('content');
-
-      // Reload course to show new video
-      await loadCourse();
-    } catch (error: any) {
-      showToast(error?.response?.data?.message || 'Failed to upload content', 'error');
-    } finally {
-      setIsUploading(false);
-    }
+    if(isUploading)return;
+    if(!uploadTitle.trim() || !uploadModule){showToast('Enter a title and select a module','error');return;}
+    if(uploadType==='video'&&!selectedFile&&!uploadUrl.trim()){showToast('Select a video or enter a direct URL','error');return;}
+    if(uploadType==='text'&&!uploadContentText.trim()){showToast('Enter notes','error');return;}
+    setIsUploading(true);setUploadProgress(0);
+    try{
+      let url=uploadUrl.trim();
+      if(uploadType==='video'&&selectedFile){const result=await uploadVideoApi(selectedFile,p=>setUploadProgress(Math.min(p,95)));url=result.data?.url;if(!url)throw new Error('Video upload failed');}
+      await createVideoApi({title:uploadTitle,videoUrl:uploadType==='video'?url:'text',courseId:id!,moduleId:uploadModule,contentType:uploadType,description:uploadType==='text'?uploadContentText:'',duration:seconds(uploadDuration)});
+      setUploadProgress(100);showToast('Lesson saved successfully','success');setUploadTitle('');setUploadContentText('');setSelectedFile(null);setUploadUrl('');setUploadDuration('0');setActiveTab('content');await loadCourse();
+    }catch(error:any){showToast(error?.response?.data?.message || error?.message || 'Failed to save lesson','error');}
+    finally{setIsUploading(false);}
   };
 
   // ✅ FIX: Real delete video API
@@ -232,24 +193,22 @@ const CourseDetail: React.FC = () => {
     setEditingLesson({ moduleId, lesson });
     setEditLessonTitle(lesson.title);
     setEditLessonDuration(lesson.duration || '');
-    setEditLessonContent(lesson.content || '');
+    setEditLessonContent(lesson.content || '');setEditLessonFile(null);setEditLessonUrl('');
   };
 
   // ✅ FIX: Real update video API
   const handleSaveLessonEdit = async () => {
-    if (!editLessonTitle.trim() || !editingLesson) return;
+    if (!editLessonTitle.trim() || !editingLesson || isSaving) return;
+    setIsSaving(true);
     try {
-      await updateVideoApi(editingLesson.lesson.id, {
-        title: editLessonTitle,
-        duration: editLessonDuration,
-        description: editLessonContent,
-      });
+      let url=editLessonUrl.trim();if(editLessonFile){const result=await uploadVideoApi(editLessonFile);url=result.data?.url;if(!url)throw new Error('Video upload failed');}
+      await updateVideoApi(editingLesson.lesson.id, {title:editLessonTitle,duration:seconds(editLessonDuration),description:editLessonContent,...(url?{videoUrl:url}:{})});
       showToast('Lesson updated successfully!', 'success');
       setEditingLesson(null);
       await loadCourse();
-    } catch {
-      showToast('Failed to update lesson', 'error');
-    }
+    } catch(e:any) {
+      showToast(e?.response?.data?.message || e?.message || 'Failed to update lesson', 'error');
+    } finally {setIsSaving(false);}
   };
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -271,11 +230,9 @@ const CourseDetail: React.FC = () => {
     ? (course.reviews.reduce((s: number, r: any) => s + r.rating, 0) / course.reviews.length).toFixed(1)
     : course.rating?.toString() || '0.0';
 
-  const allVideos = videos.map((v: any) => ({
-    moduleName: v.module || '',
-    lesson: { id: v._id || v.id, title: v.title, type: 'video', duration: v.duration, content: v.description },
-    moduleId: v.moduleId || '',
-  }));
+  const editable=['draft','rejected'].includes(courseStatus(course));
+  const items=videos.map((v:any)=>({moduleName:course.modules?.find((m:any)=>m.id===v.moduleId)?.title || 'Unassigned',moduleId:v.moduleId||'',lesson:{id:v.id||v._id,title:v.title,type:isTextLesson(v)?'text':'video',duration:String(v.duration||0),content:v.description,src:v.videoUrl}}));
+  const allVideos=items.filter(v=>v.lesson.type==='video');const allNotes=items.filter(v=>v.lesson.type==='text');
 
   return (
     <div className="space-y-6">
@@ -291,7 +248,7 @@ const CourseDetail: React.FC = () => {
               <span className="text-xs font-medium px-2 py-1 rounded bg-gray-100 text-gray-700">{course.category}</span>
               <span className="text-xs font-medium px-2 py-1 rounded bg-gray-100 text-gray-700 capitalize">{course.level}</span>
               <span className={`text-xs font-medium px-2 py-1 rounded ${course.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                {course.isPublished ? 'published' : 'draft'}
+                {courseStatus(course)}
               </span>
             </div>
           </div>
@@ -303,19 +260,25 @@ const CourseDetail: React.FC = () => {
           <Button variant="outline" onClick={() => setShowEditModal(true)}>
             <Edit className="w-4 h-4" /> Edit
           </Button>
-          <Button variant="outline" onClick={handleTogglePublish}>
-            {course.isPublished ? 'Unpublish' : 'Publish'}
-          </Button>
+          {['draft','rejected','pending'].includes(courseStatus(course)) && <Button variant="outline" disabled={isSaving} onClick={handleTogglePublish}>
+            {courseStatus(course) === 'pending' ? 'Withdraw Submission' : 'Submit for Approval'}
+          </Button>}
           <Button onClick={() => navigate('/teacher/create-quiz')}>
             <Plus className="w-4 h-4" /> Add Quiz
           </Button>
         </div>
       </div>
 
+      {course.rejectionReason && <p className="text-red-600 text-sm">Rejection reason: {course.rejectionReason}</p>}
+      <Card><h3 className="font-bold mb-2">Curriculum modules</h3>
+        <p className="text-sm text-gray-500 mb-3">Lesson outlines are plans, not uploaded learning content. Use the Upload tab to add actual content before submission.</p>
+        {(course.modules || []).map((m:any)=><div key={m.id} className="border-b py-2"><div className="font-medium">{m.title}</div>{(Array.isArray(m.lessonOutline)?m.lessonOutline:[]).map((l:any,i:number)=><div key={i} className="text-xs text-gray-500">{l.title} · {l.type} · {l.duration}</div>)}</div>)}
+        {['draft','rejected'].includes(courseStatus(course)) && <div className="flex gap-2 mt-3"><Input label="Module title" value={newModuleTitle} onChange={e=>setNewModuleTitle(e.target.value)}/><Button disabled={isSaving || !newModuleTitle.trim()} onClick={addModuleToCourse}>Add Module</Button></div>}
+      </Card>
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Students', value: course.enrolledStudents?.length || students.length || 0, icon: <Users className="w-5 h-5" />, color: 'text-blue-600 bg-blue-50' },
+          { label: 'Students', value: course.enrollments?.length ?? enrollmentCount(course), icon: <Users className="w-5 h-5" />, color: 'text-blue-600 bg-blue-50' },
           { label: 'Videos', value: videos.length, icon: <BookOpen className="w-5 h-5" />, color: 'text-purple-600 bg-purple-50' },
           { label: 'Rating', value: avgRating, icon: <Star className="w-5 h-5" />, color: 'text-amber-600 bg-amber-50' },
           { label: 'Quizzes', value: course.totalQuizzes || 0, icon: <Play className="w-5 h-5" />, color: 'text-emerald-600 bg-emerald-50' },
@@ -405,13 +368,14 @@ const CourseDetail: React.FC = () => {
                   <div key={idx} className="p-3 bg-gray-50 rounded-lg flex items-center justify-between group">
                     <div>
                       <p className="font-medium text-sm text-gray-900">{item.lesson.title}</p>
-                      <p className="text-xs text-gray-500">{item.lesson.duration || 'N/A'}</p>
+                      <p className="text-xs text-gray-500">{item.moduleName} · {item.lesson.duration} sec</p>
                     </div>
                     <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => openEditLessonModal(item.moduleId, item.lesson)} className="p-1.5 text-gray-400 hover:text-blue-600 bg-white rounded shadow-sm border">
+                      <button title="Preview video" onClick={()=>setPreviewVideo(item.lesson)} className="p-1.5 border rounded"><Play className="w-4 h-4"/></button>
+                      <button disabled={!editable} onClick={() => openEditLessonModal(item.moduleId, item.lesson)} className="p-1.5 text-gray-400 hover:text-blue-600 bg-white rounded shadow-sm border">
                         <Edit className="w-4 h-4" />
                       </button>
-                      <button onClick={() => setDeleteLesson({ moduleId: item.moduleId, lessonId: item.lesson.id })} className="p-1.5 text-gray-400 hover:text-red-600 bg-white rounded shadow-sm border">
+                      <button disabled={!editable} onClick={() => setDeleteLesson({ moduleId: item.moduleId, lessonId: item.lesson.id })} className="p-1.5 text-gray-400 hover:text-red-600 bg-white rounded shadow-sm border">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -430,10 +394,11 @@ const CourseDetail: React.FC = () => {
             <Card className="border-t-4 border-t-green-500">
               <div className="flex items-center gap-2 mb-4">
                 <FileText className="w-5 h-5 text-green-500" />
-                <h3 className="font-bold text-lg">Class Notes & PDFs</h3>
+                <h3 className="font-bold text-lg">Class Notes</h3>
               </div>
+              {allNotes.map(item=><div key={item.lesson.id} className="p-3 mb-2 border rounded"><p className="font-medium">{item.lesson.title}</p><p className="text-xs text-gray-500">{item.moduleName}</p><p className="text-sm whitespace-pre-wrap">{item.lesson.content}</p><div className="flex gap-2 mt-2"><Button size="sm" disabled={!editable} onClick={()=>openEditLessonModal(item.moduleId,item.lesson)}>Edit</Button><Button size="sm" disabled={!editable} onClick={()=>setDeleteLesson({moduleId:item.moduleId,lessonId:item.lesson.id})}>Delete</Button></div></div>)}
               <div className="text-center py-8">
-                <p className="text-sm text-gray-500 mb-3">No notes uploaded yet.</p>
+                {!allNotes.length&&<p className="text-sm text-gray-500 mb-3">No notes uploaded yet.</p>}
                 <Button size="sm" variant="outline" onClick={() => { setUploadType('text'); setActiveTab('upload'); }}>
                   <FileText className="w-4 h-4" /> Upload Notes
                 </Button>
@@ -466,15 +431,19 @@ const CourseDetail: React.FC = () => {
               </div>
             </div>
 
+            {!editable&&<p className="text-sm text-amber-700">Withdraw the course or restore it to Draft before editing content.</p>}
             <Input label="Content Title *" placeholder="e.g. React Hooks Explained" value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} />
+            <label className="block text-sm font-medium">Module<select className="block w-full border rounded p-2" value={uploadModule} onChange={e=>setUploadModule(e.target.value)}><option value="">Select module</option>{(course.modules||[]).map((m:any)=><option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
+            <Input label="Duration (seconds or MM:SS)" value={uploadDuration} onChange={e=>setUploadDuration(e.target.value)}/>
 
             {uploadType === 'video' ? (
               <div>
+                <Input label="Or direct HTTPS MP4/WebM URL" value={uploadUrl} onChange={e=>{setUploadUrl(e.target.value);setSelectedFile(null);}}/>
                 <input type="file" accept="video/mp4,video/webm" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
                 {!selectedFile ? (
                   <div onClick={() => fileInputRef.current?.click()} className="border-2 border-dashed border-gray-300 hover:border-blue-500 rounded-lg p-10 text-center bg-gray-50 cursor-pointer transition-colors">
                     <UploadCloud className="w-10 h-10 text-blue-400 mx-auto mb-3" />
-                    <p className="text-sm font-medium text-gray-700">Click to browse or drag video here</p>
+                    <p className="text-sm font-medium text-gray-700">Click to browse video files</p>
                     <p className="text-xs text-gray-500 mt-1">Supports MP4, WebM (Max 500MB)</p>
                   </div>
                 ) : (
@@ -500,39 +469,7 @@ const CourseDetail: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="flex bg-gray-100 p-1 rounded-lg">
-                  <button onClick={() => setNotesInputType('type')} className={`flex-1 text-sm py-2 rounded-md font-medium transition-all ${notesInputType === 'type' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>Type Notes</button>
-                  <button onClick={() => setNotesInputType('pdf')} className={`flex-1 text-sm py-2 rounded-md font-medium transition-all ${notesInputType === 'pdf' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>Upload PDF</button>
-                </div>
-                {notesInputType === 'type' ? (
-                  <textarea className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm min-h-[150px]" placeholder="Type your notes here..." value={uploadContentText} onChange={(e) => setUploadContentText(e.target.value)} />
-                ) : (
-                  <div>
-                    <input type="file" accept="application/pdf" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
-                    {!selectedFile ? (
-                      <div onClick={() => fileInputRef.current?.click()} className="border-2 border-dashed border-gray-300 hover:border-green-500 rounded-lg p-10 text-center bg-gray-50 cursor-pointer transition-colors">
-                        <FileDown className="w-10 h-10 text-green-400 mx-auto mb-3" />
-                        <p className="text-sm font-medium text-gray-700">Click to upload PDF Document</p>
-                      </div>
-                    ) : (
-                      <div className="border border-gray-200 rounded-lg p-4 bg-white">
-                        <div className="flex justify-between items-center">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                              <FileText className="w-5 h-5 text-red-600" />
-                            </div>
-                            <p className="font-semibold text-sm truncate max-w-[200px]">{selectedFile.name}</p>
-                          </div>
-                          <button onClick={removeFile} className="text-gray-400 hover:text-red-500">
-                            <XCircle className="w-5 h-5" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <textarea className="w-full px-4 py-3 border rounded-lg min-h-[150px]" placeholder="Type your notes here..." value={uploadContentText} onChange={e=>setUploadContentText(e.target.value)}/>
             )}
 
             {/* Upload Progress */}
@@ -548,27 +485,7 @@ const CourseDetail: React.FC = () => {
               </div>
             )}
 
-            {/* Schedule Section */}
-            <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
-              <label className="flex items-center gap-2 cursor-pointer mb-3">
-                <input type="checkbox" checked={isScheduled} onChange={(e) => setIsScheduled(e.target.checked)} className="w-4 h-4 rounded text-blue-600" />
-                <span className="text-sm font-bold text-blue-900 flex items-center gap-1">
-                  <Calendar className="w-4 h-4" /> Schedule Content Publish
-                </span>
-              </label>
-              {isScheduled && (
-                <div className="pl-6 mt-2">
-                  <input type="datetime-local" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} className="px-4 py-2 border border-gray-300 rounded-lg text-sm w-full sm:w-auto" />
-                  <p className="text-xs text-blue-700 mt-2 flex items-center gap-1">
-                    <Clock className="w-3 h-3" /> Content hidden until this time.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <Button fullWidth onClick={handleUploadContent} isLoading={isUploading} disabled={isUploading} className="bg-gray-900 hover:bg-black text-lg py-3">
-              {isScheduled ? 'Schedule Content' : 'Publish Content Now'}
-            </Button>
+            <Button fullWidth onClick={handleUploadContent} isLoading={isUploading} disabled={isUploading||!editable}>Save Lesson</Button>
           </div>
         </Card>
       )}
@@ -620,6 +537,8 @@ const CourseDetail: React.FC = () => {
           </div>
           <Input label="Price ($)" type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} />
           <Input label="Duration" placeholder="e.g., 24 hours" value={editDuration} onChange={(e) => setEditDuration(e.target.value)} />
+          {course.thumbnail&&<img src={mediaUrl(course.thumbnail)} alt="Current thumbnail" className="h-24 rounded object-cover"/>}
+          <label className="block text-sm">Replace thumbnail<input type="file" accept="image/jpeg,image/png,image/webp" className="block" onChange={e=>setEditThumbnail(e.target.files?.[0]||null)}/></label>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Level</label>
             <select className="input-field" value={editLevel} onChange={(e) => setEditLevel(e.target.value)}>
@@ -629,7 +548,7 @@ const CourseDetail: React.FC = () => {
             </select>
           </div>
           <div className="flex gap-3 pt-2">
-            <Button onClick={handleSaveEdit} className="flex-1" isLoading={isSaving}>Save Changes</Button>
+            <Button onClick={handleSaveEdit} disabled={!editable||isSaving} className="flex-1" isLoading={isSaving}>Save Changes</Button>
             <Button variant="secondary" onClick={() => setShowEditModal(false)}>Cancel</Button>
           </div>
         </div>
@@ -640,6 +559,7 @@ const CourseDetail: React.FC = () => {
         <div className="space-y-4">
           <Input label="Title" value={editLessonTitle} onChange={(e) => setEditLessonTitle(e.target.value)} />
           <Input label="Duration (e.g. 15:00)" value={editLessonDuration} onChange={(e) => setEditLessonDuration(e.target.value)} />
+          {editingLesson?.lesson.type === 'video' && <div className="space-y-2"><label className="block text-sm">Replace video<input type="file" accept="video/mp4,video/webm" className="block" onChange={e=>{setEditLessonFile(e.target.files?.[0]||null);setEditLessonUrl('');}}/></label><Input label="Or replacement HTTPS video URL" value={editLessonUrl} onChange={e=>{setEditLessonUrl(e.target.value);setEditLessonFile(null);}}/></div>}
           {editingLesson?.lesson.type === 'text' && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Notes Content</label>
@@ -647,12 +567,13 @@ const CourseDetail: React.FC = () => {
             </div>
           )}
           <div className="flex gap-3 pt-2">
-            <Button onClick={handleSaveLessonEdit} className="flex-1">Save Changes</Button>
+            <Button onClick={handleSaveLessonEdit} disabled={isSaving||!editable} className="flex-1">Save Changes</Button>
             <Button variant="secondary" onClick={() => setEditingLesson(null)}>Cancel</Button>
           </div>
         </div>
       </Modal>
 
+      <Modal isOpen={!!previewVideo} onClose={()=>setPreviewVideo(null)} title="Video preview" size="lg">{previewVideo&&<VideoPlayer key={previewVideo.id} lessonId={previewVideo.id} title={previewVideo.title}/>}</Modal>
       {/* Delete Confirm */}
       <ConfirmDialog
         isOpen={!!deleteLesson}

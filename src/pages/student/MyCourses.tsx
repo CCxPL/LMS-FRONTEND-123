@@ -1,3 +1,4 @@
+import { mediaUrl } from "../../utils/media";
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock, GraduationCap, Play, Search, Filter, Star } from 'lucide-react';
@@ -6,13 +7,14 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Loader from '../../components/common/Loader';
 import { useToast } from '../../context/ToastContext';
-import { getMyEnrolledCoursesApi } from '../../api/studentApi';
+import { getAllMyCoursesApi } from '../../api/studentApi';
 
 const StudentMyCourses: React.FC = () => {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
   const [courses, setCourses] = useState<any[]>([]);
+  const [loadError,setLoadError]=useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -23,10 +25,12 @@ const StudentMyCourses: React.FC = () => {
 
   // ─── TERA API LOGIC ───────────────────────────────────────────────────────
   const loadCourses = async () => {
+    setIsLoading(true);setLoadError(false);
     try {
-      const res = await getMyEnrolledCoursesApi();
-      setCourses(res.data.courses || []);
+      const res = await getAllMyCoursesApi();
+      setCourses(res);
     } catch (error) {
+      setLoadError(true);
       showToast('Failed to load courses', 'error');
     } finally {
       setIsLoading(false);
@@ -61,6 +65,7 @@ const StudentMyCourses: React.FC = () => {
   };
 
   if (isLoading) return <Loader text="Loading your courses..." />;
+  if(loadError)return <div role="alert" className="p-6 text-center">Unable to load courses. <button className="underline" onClick={loadCourses}>Retry</button></div>;
 
   return (
     <div className="space-y-6">
@@ -155,7 +160,7 @@ const StudentMyCourses: React.FC = () => {
                   }`}>
                   {course.thumbnail ? (
                     <img
-                      src={course.thumbnail}
+                      src={mediaUrl(course.thumbnail)}
                       alt={course.title}
                       className="w-full h-full object-cover rounded-lg"
                     />

@@ -39,16 +39,16 @@ const StudentAttendanceReport: React.FC = () => {
       const rawAttendance = attendanceRes.data?.attendance || [];
       const mapped = rawAttendance.map((a: any) => ({
         id: a._id,
-        studentId: user?.id || '',
-        studentName: user?.name || '',
-        studentEmail: user?.email || '',
-        courseId: a.course?._id || '',
-        courseName: a.course?.title || '',
-        eventId: a.event?._id || '',
+        studentId: a.studentId || a.userId || '',
+        studentName: a.studentName || a.userName || '',
+        studentEmail: a.studentEmail || a.userEmail || '',
+        courseId: a.courseId || a.course?._id || '',
+        courseName: a.courseName || a.course?.title || '',
+        eventId: a.eventId || a.event?._id || '',
         eventTitle: a.event?.title || '',
         teacherId: '',
         teacherName: '',
-        date: a.event?.date || new Date(a.createdAt).toISOString().split('T')[0],
+        date: a.event?.date || new Date(a.joinedAt || a.createdAt).toISOString().split('T')[0],
         isPresent: a.isPresent,
         joinTime: a.joinTime,
         leaveTime: a.leaveTime,
@@ -60,7 +60,7 @@ const StudentAttendanceReport: React.FC = () => {
       setAttendanceRecords(mapped);
 
       const rawCourses = coursesRes.data?.courses || [];
-      setCourses(rawCourses.map((c: any) => ({ id: c._id, name: c.title })));
+      setCourses(rawCourses.map((c: any) => ({ id: c.id || c._id, name: c.title })));
     } catch (error) {
       console.error('Failed to load attendance:', error);
     } finally {

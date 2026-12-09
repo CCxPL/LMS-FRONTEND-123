@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Outlet } from 'react-router-dom';
-import Sidebar from '../components/common/Sidebar';
-import Navbar from '../components/common/Navbar';
+import PortalLayout from './PortalLayout';
 import { 
   LayoutDashboard, 
   BookOpen, 
@@ -38,28 +37,7 @@ const sidebarItems = [
 ];
 
 const StudentLayout: React.FC = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Sidebar 
-        items={sidebarItems} 
-        isOpen={isSidebarOpen} 
-        onToggle={() => setIsSidebarOpen(!isSidebarOpen)} 
-      />
-      <Navbar 
-        onMenuToggle={() => setIsSidebarOpen(!isSidebarOpen)} 
-        isSidebarOpen={isSidebarOpen} 
-      />
-      <main className={`pt-16 min-h-screen transition-all duration-300 ${
-        isSidebarOpen ? 'lg:ml-64' : 'lg:ml-20'
-      }`}>
-        <div className="p-6">
-          <Outlet />
-        </div>
-      </main>
-    </div>
-  );
+  return <PortalLayout items={sidebarItems}><Outlet /></PortalLayout>;
 };
 
 export default StudentLayout;

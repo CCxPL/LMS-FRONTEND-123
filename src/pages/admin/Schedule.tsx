@@ -1,16 +1,7 @@
+import { localDateKey } from '../../utils/eventHelpers';
 import React, { useState } from 'react';
-import {
-  Calendar,
-  AlertTriangle,
-  BarChart3,
-  Clock,
-  Filter,
-  UserCheck,
-  UserX,
-  Repeat
-} from 'lucide-react';
+import { Calendar, AlertTriangle, BarChart3, Clock, UserCheck, UserX, Repeat } from 'lucide-react';
 import CalendarView from '../../components/calendar/CalendarView';
-import EventModal from '../../components/calendar/EventModal';
 import TeacherLateAlert from '../../components/calendar/TeacherLateAlert';
 import ClassSummaryModal from '../../components/calendar/ClassSummaryModal';
 import CourseFilter from '../../components/calendar/CourseFilter';
@@ -19,7 +10,7 @@ import { useLateDetection } from '../../hooks/useLateDetection';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import type { CalendarEvent, EventFormData, RecurringEditType } from '../../types/calendar.types';
+import type { CalendarEvent } from '../../types/calendar.types';
 import type { Notification } from '../../types/notification.types';
 import type { ClassSummary } from '../../types/attendance.types';
 import { filterEventsByDate } from '../../utils/eventHelpers';
@@ -32,9 +23,6 @@ const AdminSchedule: React.FC = () => {
   // ============================================
   // ✅ Event Modal States
   // ============================================
-  const [isEventModalOpen, setIsEventModalOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
 
   const {
     events,
@@ -67,146 +55,6 @@ const AdminSchedule: React.FC = () => {
   // ✅ EVENT HANDLERS - SAME AS TEACHER
   // ============================================
 
-  const handleCreateEvent = async (formData: EventFormData): Promise<boolean> => {
-
-
-    try {
-      const success = await createEvent(formData);
-      if (success) {
-        showToast(
-          formData.isRecurring
-            ? 'Recurring events created successfully'
-            : 'Event created successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-        setSelectedDate('');
-      }
-      return success;
-    } catch (error) {
-      showToast('Failed to create event', 'error');
-      return false;
-    }
-  };
-
-  const handleRecurringEdit = async (
-    formData: EventFormData,
-    editType: RecurringEditType,
-    eventId: string
-  ): Promise<boolean> => {
-
-
-    try {
-      const success = await updateRecurringEvent(eventId, formData, editType);
-
-      if (success) {
-        showToast(
-          editType === 'THIS_EVENT'
-            ? 'Event updated successfully'
-            : 'Events updated successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-        setEditingEvent(null);
-        setSelectedDate('');
-      }
-
-      return success;
-    } catch (error) {
-
-      showToast('Failed to update event', 'error');
-      return false;
-    }
-  };
-
-  const handleRecurringDeleteEvent = async (
-    editType: RecurringEditType,
-    eventId: string,
-    date?: string          // ✅ date parameter add karo
-  ): Promise<boolean> => {
-    try {
-      const success = await deleteRecurringEvent(eventId, editType, date); // ✅ date pass karo
-
-      if (success) {
-        showToast(
-          editType === 'THIS_EVENT'
-            ? 'Event deleted successfully'
-            : 'Events deleted successfully',
-          'success'
-        );
-        setIsEventModalOpen(false);
-        setEditingEvent(null);
-        setSelectedDate('');
-      }
-
-      return success;
-    } catch (error) {
-      showToast('Failed to delete event', 'error');
-      return false;
-    }
-  };
-  const handleEditEvent = (event: CalendarEvent) => {
-
-
-    setEditingEvent(event);
-    setIsEventModalOpen(true);
-  };
-
-  const handleDeleteEvent = async () => {
-
-
-    if (!editingEvent) return;
-
-    try {
-      await deleteEvent(editingEvent.id);
-      showToast('Event deleted successfully', 'success');
-      setIsEventModalOpen(false);
-      setEditingEvent(null);
-      setSelectedDate('');
-    } catch (error) {
-      showToast('Failed to delete event', 'error');
-    }
-  };
-
-  const handleSaveEvent = async (formData: EventFormData): Promise<boolean> => {
-
-
-    if (!editingEvent) {
-      return handleCreateEvent(formData);
-    }
-
-    if (!editingEvent.isRecurring) {
-      try {
-        const success = await updateEvent(editingEvent.id, formData);
-        if (success) {
-          showToast('Event updated successfully', 'success');
-          setIsEventModalOpen(false);
-          setEditingEvent(null);
-          setSelectedDate('');
-        }
-        return success;
-      } catch (error) {
-        showToast('Failed to update event', 'error');
-        return false;
-      }
-    }
-
-    return false;
-  };
-
-  const handleRescheduleEvent = async (eventId: string, newDate: string) => {
-    const event = events.find(e => e.id === eventId);
-    if (!event) return;
-
-    if (event.isRecurring) {
-      setEditingEvent(event);
-      setIsEventModalOpen(true);
-    } else {
-      await updateEvent(eventId, { date: newDate });
-      showToast('Event rescheduled successfully', 'success');
-    }
-  };
-
   const dismissLateAlert = (eventId: string) => {
     setLateAlerts(prev => prev.filter(e => e.id !== eventId));
   };
@@ -215,7 +63,7 @@ const AdminSchedule: React.FC = () => {
     ? events.filter(e => e.courseId === selectedCourseId)
     : events;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = localDateKey();
   const todayEvents = filterEventsByDate(filteredEvents, todayStr);
 
   if (loading) {
@@ -246,10 +94,6 @@ const AdminSchedule: React.FC = () => {
 
       {/* Filter */}
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 text-sm text-gray-600">
-          <Filter className="w-4 h-4" />
-          <span>Filter by Course:</span>
-        </div>
         <CourseFilter
           selectedCourseId={selectedCourseId}
           onCourseChange={setSelectedCourseId}
@@ -348,11 +192,12 @@ const AdminSchedule: React.FC = () => {
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
         <CalendarView
           events={filteredEvents}
-          onCreateEvent={handleCreateEvent}
-          onEditEvent={handleEditEvent}
-          onRescheduleEvent={handleRescheduleEvent}
-          onRecurringEdit={handleRecurringEdit}
-          onRecurringDelete={handleRecurringDeleteEvent}
+          onCreateEvent={createEvent}
+          onUpdateEvent={updateEvent}
+          onDeleteEvent={deleteEvent}
+          onRescheduleEvent={(id, date) => updateEvent(id, { date })}
+          onRecurringEdit={(data, scope, id, date) => updateRecurringEvent(id, data, scope, date)}
+          onRecurringDelete={(scope, id, date) => deleteRecurringEvent(id, scope, date)}
         />
       </div>
 
@@ -410,23 +255,6 @@ const AdminSchedule: React.FC = () => {
             })}
           </div>
         </div>
-      )}
-
-      {/* Event Modal */}
-      {isEventModalOpen && (
-        <EventModal
-          event={editingEvent || undefined}
-          date={selectedDate || new Date().toISOString().split('T')[0]}
-          onClose={() => {
-            setIsEventModalOpen(false);
-            setEditingEvent(null);
-            setSelectedDate('');
-          }}
-          onSave={handleSaveEvent}
-          onDelete={editingEvent && !editingEvent.isRecurring ? handleDeleteEvent : undefined}
-          onRecurringEdit={editingEvent?.isRecurring ? handleRecurringEdit : undefined}
-          onRecurringDelete={editingEvent?.isRecurring ? handleRecurringDeleteEvent : undefined}
-        />
       )}
 
       {/* Summary Modal */}

@@ -1,3 +1,5 @@
+import { mediaUrl } from "../../utils/media";
+import { enrollmentCount } from '../../utils/courseStatus';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Users, Clock, BookOpen, Star, CheckCircle, Video, FileText } from 'lucide-react';
@@ -73,7 +75,7 @@ const CourseEnroll: React.FC = () => {
   }
 
   const instructor = course.teacher?.name || course.instructor?.name || 'Unknown';
-  const totalLessons = course.modules?.reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0) || 0;
+  const totalLessons = course.modules?.reduce((acc: number, m: any) => acc + ((m.lessonOutline || m.lessons || []).length), 0) || 0;
   const avgRating = course.reviews?.length > 0
     ? (course.reviews.reduce((s: number, r: any) => s + r.rating, 0) / course.reviews.length).toFixed(1)
     : course.rating || 'N/A';
@@ -121,7 +123,7 @@ const CourseEnroll: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <Users className="w-4 h-4" />
                 <span className="font-bold text-gray-900">
-                  {course.enrolledStudents?.length ?? 0} students
+                  {enrollmentCount(course)} students
                 </span>
               </div>
               {course.duration && (
@@ -177,11 +179,11 @@ const CourseEnroll: React.FC = () => {
                       <div className="font-medium text-gray-900">
                         Section {idx + 1}: {mod.title}
                       </div>
-                      <span className="text-xs text-gray-500">{mod.lessons?.length || 0} lessons</span>
+                      <span className="text-xs text-gray-500">{(mod.lessonOutline || mod.lessons || []).length} lessons</span>
                     </div>
                     <div className="divide-y divide-gray-100">
-                      {mod.lessons?.map((lesson: any) => (
-                        <div key={lesson._id || lesson.id} className="px-5 py-3 flex items-center justify-between text-sm">
+                      {(mod.lessonOutline || mod.lessons || []).map((lesson: any, lessonIndex: number) => (
+                        <div key={lesson._id || lesson.id || lessonIndex} className="px-5 py-3 flex items-center justify-between text-sm">
                           <div className="flex items-center gap-3">
                             {lesson.type === 'video' ? (
                               <Video className="w-4 h-4 text-gray-400" />
@@ -211,7 +213,7 @@ const CourseEnroll: React.FC = () => {
             <Card className="shadow-xl overflow-hidden" padding="none">
               <div className="h-48 bg-gradient-to-br from-gray-800 to-black flex items-center justify-center overflow-hidden">
                 {course.thumbnail ? (
-                  <img src={course.thumbnail} alt={course.title} className="w-full h-full object-cover" />
+                  <img src={mediaUrl(course.thumbnail)} alt={course.title} className="w-full h-full object-cover" />
                 ) : (
                   <BookOpen className="w-16 h-16 text-white/50" />
                 )}

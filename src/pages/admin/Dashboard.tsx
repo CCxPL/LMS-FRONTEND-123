@@ -53,7 +53,7 @@ const AdminDashboard: React.FC = () => {
     try {
       const [dashRes, pendingRes, activityRes] = await Promise.all([
         getAdminDashboardApi(),
-        getPendingCoursesApi(),
+        getPendingCoursesApi().catch(error => { if (error?.response?.status === 403) return {data:{courses:[]}}; throw error; }),
         getActivitiesApi({ limit: 5 }),
       ]);
 
@@ -77,11 +77,12 @@ const AdminDashboard: React.FC = () => {
         text: a.detail,
         time: new Date(a.createdAt).toLocaleDateString(),
       }));
-      setLiveFeed(feed.length > 0 ? feed : [
-        { id: 1, text: 'Dashboard loaded', time: 'Just now' },
-      ]);
+      setLiveFeed(feed);
+      return true;
     } catch (error) {
       console.error('Failed to fetch dashboard:', error);
+      showToast('Failed to load dashboard', 'error');
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -95,6 +96,7 @@ const AdminDashboard: React.FC = () => {
     try {
       await approveCourseApi(item.id);
       setPendingItems(prev => prev.filter(p => p.id !== item.id));
+      setDashData((prev:any)=>prev?{...prev,courses:{...prev.courses,pending:Math.max(0,(prev.courses?.pending??0)-1)}}:prev);
       showToast(`${item.type} "${item.title}" approved!`, 'success');
       setLiveFeed(prev => [
         { id: Date.now(), text: `${item.type} "${item.title}" approved`, time: 'Just now' },
@@ -112,6 +114,7 @@ const AdminDashboard: React.FC = () => {
     try {
       await rejectCourseApi(item.id);
       setPendingItems(prev => prev.filter(p => p.id !== item.id));
+      setDashData((prev:any)=>prev?{...prev,courses:{...prev.courses,pending:Math.max(0,(prev.courses?.pending??0)-1)}}:prev);
       showToast(`${item.type} "${item.title}" rejected.`, 'error');
       setLiveFeed(prev => [
         { id: Date.now(), text: `${item.type} "${item.title}" rejected`, time: 'Just now' },
@@ -128,8 +131,7 @@ const AdminDashboard: React.FC = () => {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await fetchDashboard();
-      showToast('Dashboard refreshed', 'success');
+      if (await fetchDashboard()) showToast('Dashboard refreshed', 'success');
     } finally {
       setIsRefreshing(false);
     }
@@ -140,9 +142,9 @@ const AdminDashboard: React.FC = () => {
 
   const stats = [
     { title: 'Total Teachers', value: dashData?.users?.teachers ?? '0', change: 'Manage teachers', icon: <Users className="w-5 h-5" />, path: '/admin/manage-teachers' },
-    { title: 'Active Students', value: dashData?.users?.students ?? '0', change: 'View students', icon: <GraduationCap className="w-5 h-5" />, path: '/admin/manage-students' },
+    { title: 'Active Students', value: dashData?.users?.activeStudents ?? '0', change: 'View students', icon: <GraduationCap className="w-5 h-5" />, path: '/admin/manage-students' },
     { title: 'Total Courses', value: dashData?.courses?.total ?? '0', change: 'View courses', icon: <Activity className="w-5 h-5" />, path: '/admin/manage-courses' },
-    { title: 'Pending Reviews', value: String(pendingItems.length), change: 'Requires action', icon: <ClipboardCheck className="w-5 h-5" />, path: '#' },
+    { title: 'Pending Reviews', value: String(dashData?.courses?.pending ?? 0), change: 'Requires action', icon: <ClipboardCheck className="w-5 h-5" />, path: '#' },
   ];
 
   return (

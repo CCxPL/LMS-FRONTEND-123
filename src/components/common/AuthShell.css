@@ -1,0 +1,35 @@
+/* Classic CourseHive art with one mounted form across viewport sizes. */
+.ch-auth.ch-classic-auth {
+  min-height: 100vh; min-height: 100dvh; padding: 16px;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg,#dbeafe,#bfdbfe,#93c5fd);
+  color-scheme: light;
+}
+.ch-classic-stage {
+  width: min(100%, 1460px); min-height: min(730px, calc(100dvh - 32px));
+  position: relative; isolation: isolate; display: flex; align-items: center;
+  justify-content: flex-end; padding: clamp(24px, 4vw, 64px);
+  border-radius: 24px; box-shadow: 0 25px 55px #1e3a8a35;
+  background: #dbeafe;
+}
+.ch-classic-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+.ch-classic-art img { display:block; width:100%; height:100%; object-fit:cover; }
+.ch-classic-art::after { content: ''; position:absolute; inset:0; background: linear-gradient(90deg,#0003,transparent,#00000018); }
+.ch-classic-card { box-sizing:border-box; width:100%; max-width:480px; min-width:0;
+  padding: clamp(24px, 3vw, 40px); border-radius:24px; background:#fff;
+  border:1px solid #ffffff80; box-shadow:0 20px 60px #0000004d; color:#111827;
+  overflow-wrap: anywhere;
+}
+.ch-classic-forgot .ch-classic-card, .ch-classic-change .ch-classic-card { max-width:400px; }
+.ch-classic-brand { display:flex; justify-content:center; margin-bottom:32px; }
+.ch-classic-brand img { height:56px; width:auto; max-width:100%; object-fit:contain; }
+.dark .ch-classic-auth .ch-classic-card { background:#fff !important; color:#111827 !important; }
+.dark .ch-classic-auth .ch-classic-card button[type="submit"] { color:#fff !important; }
+.dark .ch-classic-auth .ch-classic-card button[type="submit"] svg { color:#fff !important; }
+@media (max-width:1023px) {
+  .ch-classic-stage { width:100%; min-height:0; padding:0; justify-content:center; background:transparent; box-shadow:none; }
+  .ch-classic-art { display:none; }
+  .ch-classic-card { padding:clamp(20px,5vw,36px); }
+  .ch-classic-brand img { height:48px; }
+}
+@media (max-width:380px) { .ch-auth.ch-classic-auth { padding:10px; } .ch-classic-card { padding:18px; } }
