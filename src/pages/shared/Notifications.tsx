@@ -1,14 +1,50 @@
-import React from 'react';
-import { Bell, CheckCheck, Trash2, Info, CheckCircle, AlertTriangle, XCircle, Clock } from 'lucide-react';
+import React, { useState } from 'react';
+import { Bell, CheckCheck, Trash2, Info, CheckCircle, AlertTriangle, XCircle, Clock, Plus } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Button from '../../components/ui/Button';
+import Input from '../../components/ui/Input';
+import Modal from '../../components/ui/Modal';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../hooks/useAuth';
+import { createNotificationApi } from '../../api/notificationApi';
 
 const Notifications: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
   const { notifications, markRead, markAllRead, clearNotification } = useData();
+  const canSend = user?.role === 'admin' || user?.role === 'super-admin' || user?.role === 'super_admin';
+  const [showSendModal, setShowSendModal] = useState(false);
+  const [sendTitle, setSendTitle] = useState('');
+  const [sendMessage, setSendMessage] = useState('');
+  const [sendType, setSendType] = useState<'info' | 'success' | 'warning' | 'error'>('info');
+  const [sendRole, setSendRole] = useState<'all' | 'student' | 'teacher' | 'admin'>('all');
+  const [isSending, setIsSending] = useState(false);
+
+  const handleSendNotification = async () => {
+    if (!sendTitle.trim() || !sendMessage.trim()) {
+      showToast('Please enter title and message', 'error');
+      return;
+    }
+    setIsSending(true);
+    try {
+      await createNotificationApi({
+        title: sendTitle.trim(),
+        message: sendMessage.trim(),
+        type: sendType,
+        role: sendRole,
+      });
+      showToast('Notification sent!', 'success');
+      setShowSendModal(false);
+      setSendTitle('');
+      setSendMessage('');
+      setSendType('info');
+      setSendRole('all');
+    } catch (error: any) {
+      showToast(error?.response?.data?.message || 'Failed to send notification', 'error');
+    } finally {
+      setIsSending(false);
+    }
+  };
   const unreadCount=notifications.filter(n=>!n.read).length;
   const handleMarkAll=async()=>{if(!user?.id)return;try{await markAllRead(user.id);showToast('All notifications marked as read','success');}catch{showToast('Failed to mark all as read','error');}};
   const handleClear=async(id:string)=>{try{await clearNotification(id);showToast('Notification removed','info');}catch{showToast('Failed to remove notification','error');}};
@@ -33,11 +69,18 @@ const Notifications: React.FC = () => {
             You have {unreadCount} unread notification{unreadCount !== 1 ? 's' : ''}
           </p>
         </div>
-        {unreadCount > 0 && (
-          <Button variant="outline" onClick={handleMarkAll} icon={<CheckCheck className="w-4 h-4" />}>
-            Mark All Read
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {canSend && (
+            <Button onClick={() => setShowSendModal(true)} icon={<Plus className="w-4 h-4" />}>
+              Send Notification
+            </Button>
+          )}
+          {unreadCount > 0 && (
+            <Button variant="outline" onClick={handleMarkAll} icon={<CheckCheck className="w-4 h-4" />}>
+              Mark All Read
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="max-w-3xl">
@@ -96,6 +139,61 @@ const Notifications: React.FC = () => {
           </div>
         )}
       </div>
+      <Modal isOpen={showSendModal} onClose={() => setShowSendModal(false)} title="Send Notification" size="md">
+        <div className="space-y-4">
+          <Input
+            label="Title"
+            placeholder="Notification title"
+            value={sendTitle}
+            onChange={(e) => setSendTitle(e.target.value)}
+          />
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Message</label>
+            <textarea
+              className="input-field min-h-[100px]"
+              placeholder="Write notification message..."
+              value={sendMessage}
+              onChange={(e) => setSendMessage(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
+              <select
+                className="input-field"
+                value={sendType}
+                onChange={(e) => setSendType(e.target.value as any)}
+              >
+                <option value="info">Info</option>
+                <option value="success">Success</option>
+                <option value="warning">Warning</option>
+                <option value="error">Error</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Target Role</label>
+              <select
+                className="input-field"
+                value={sendRole}
+                onChange={(e) => setSendRole(e.target.value as any)}
+              >
+                <option value="all">All Users</option>
+                <option value="student">Students</option>
+                <option value="teacher">Teachers</option>
+                <option value="admin">Admins</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <Button onClick={handleSendNotification} isLoading={isSending} className="flex-1">
+              Send
+            </Button>
+            <Button variant="secondary" onClick={() => setShowSendModal(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

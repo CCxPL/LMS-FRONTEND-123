@@ -177,10 +177,10 @@ const AdminDashboard: React.FC = () => {
           <Button variant="secondary" size="sm" onClick={() => navigate('/admin/manage-teachers')}>
             <Users className="w-4 h-4" /> Teachers
           </Button>
-          <Button variant="ghost" size="sm" className="text-white border-white/20" onClick={() => navigate('/admin/messages')}>
+          <Button variant="ghost" size="sm" className="text-white border-white/20 hover:bg-white/20 hover:text-white" onClick={() => navigate('/admin/messages')}>
             <MessageSquare className="w-4 h-4" /> Messages
           </Button>
-          <Button variant="ghost" size="sm" className="text-white border-white/20" onClick={() => navigate('/admin/notifications')}>
+          <Button variant="ghost" size="sm" className="text-white border-white/20 hover:bg-white/20 hover:text-white" onClick={() => navigate('/admin/notifications')}>
             <Bell className="w-4 h-4" /> Notifications
           </Button>
         </div>
