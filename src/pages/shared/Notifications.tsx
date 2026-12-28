@@ -12,7 +12,7 @@ const Notifications: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
   const { notifications, markRead, markAllRead, clearNotification } = useData();
-  const canSend = user?.role === 'admin' || user?.role === 'super-admin' || user?.role === 'super_admin';
+  const canSend = user?.role === 'admin' || user?.role === 'super-admin';
   const [showSendModal, setShowSendModal] = useState(false);
   const [sendTitle, setSendTitle] = useState('');
   const [sendMessage, setSendMessage] = useState('');
