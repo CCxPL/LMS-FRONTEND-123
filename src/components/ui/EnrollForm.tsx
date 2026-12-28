@@ -61,6 +61,7 @@ const EnrollForm: React.FC<EnrollFormProps> = ({ course, onEnroll, isEnrolled })
             <Input 
               label="Expiry" 
               placeholder="MM/YY"
+              autoComplete="cc-exp"
               icon={<Calendar className="w-4 h-4" />}
               value={data.expiry} 
               onChange={e => setData({...data, expiry: e.target.value})} 
@@ -70,6 +71,7 @@ const EnrollForm: React.FC<EnrollFormProps> = ({ course, onEnroll, isEnrolled })
               label="CVC" 
               type="password" 
               placeholder="123"
+              autoComplete="cc-csc"
               icon={<Lock className="w-4 h-4" />}
               value={data.cvc} 
               onChange={e => setData({...data, cvc: e.target.value})} 

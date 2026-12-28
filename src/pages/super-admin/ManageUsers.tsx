@@ -455,7 +455,7 @@ const ManageUsers: React.FC = () => {
                         {user.status}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-500">{user.createdAt}</td>
+                    <td className="px-6 py-4 text-sm text-gray-500">{user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A'}</td>
                     <td className="px-6 py-4 text-sm text-gray-400">{user.lastLogin || 'Never'}</td>
                     <td className="px-6 py-4">
                       <div className="relative">
@@ -551,7 +551,7 @@ const ManageUsers: React.FC = () => {
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-gray-50 rounded-lg p-4">
                 <p className="text-sm text-gray-500">Joined Date</p>
-                <p className="font-bold text-gray-900">{viewUser.createdAt}</p>
+                <p className="font-bold text-gray-900">{viewUser.createdAt ? new Date(viewUser.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A'}</p>
               </div>
               <div className="bg-gray-50 rounded-lg p-4">
                 <p className="text-sm text-gray-500">Last Login</p>

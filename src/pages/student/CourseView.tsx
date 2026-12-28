@@ -238,7 +238,7 @@ const CourseView: React.FC = () => {
   }
 
   // ── Reusable inline discussion UI ─────────────────────────────────────────
-  const InlineDiscussion = () => (
+  const renderInlineDiscussion = () => (
     <Card className="p-6">
       <div className="flex items-center gap-2 mb-4">
         <MessageSquare className="w-5 h-5 text-gray-700" />
@@ -321,21 +321,21 @@ const CourseView: React.FC = () => {
             <button
               key={l.id}
               onClick={() => { setActiveLessonId(l.id); setActiveTab('content'); setContentType(l.type==='text'?'notes':'videos'); }}
-              className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-all ${activeLessonId === l.id ? 'bg-black text-white' : 'hover:bg-gray-100 text-gray-700'
+              className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-all ${activeLessonId === l.id ? 'bg-black text-white dark:bg-gray-800 dark:text-white' : 'hover:bg-gray-100 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'
                 }`}
             >
               <div className="shrink-0">
                 {l.completed ? (
-                  <CheckCircle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-white' : 'text-gray-700'}`} />
+                  <CheckCircle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-white dark:!text-black' : 'text-gray-700'}`} />
                 ) : (
                   <Circle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-gray-400' : 'text-gray-300'}`} />
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <p className={`text-sm font-medium truncate ${activeLessonId === l.id ? 'text-white' : 'text-gray-900'}`}>
+                <p className={`text-sm font-medium truncate ${activeLessonId === l.id ? 'text-white dark:!text-black' : 'text-gray-900 dark:text-gray-100'}`}>
                   {i + 1}. {l.moduleName ? `${l.moduleName} — ` : ''}{l.title}
                 </p>
-                <span className={`text-xs flex items-center gap-1 mt-1 ${activeLessonId === l.id ? 'text-gray-400' : 'text-gray-500'}`}>
+                <span className={`text-xs flex items-center gap-1 mt-1 ${activeLessonId === l.id ? 'text-gray-400 dark:text-gray-300' : 'text-gray-500 dark:text-gray-400'}`}>
                   {l.type === 'video' ? <Play className="w-3 h-3" /> : <FileText className="w-3 h-3" />}
                   {l.duration}
                 </span>
@@ -479,7 +479,7 @@ const CourseView: React.FC = () => {
                 </div>
 
                 {/* ✅ FIX: Real inline discussion */}
-                <InlineDiscussion />
+                {renderInlineDiscussion()}
               </>
             )}
 
@@ -540,7 +540,7 @@ const CourseView: React.FC = () => {
                 </Card>
 
                 {/* ✅ FIX: Real inline discussion */}
-                <InlineDiscussion />
+                {renderInlineDiscussion()}
               </>
             )}
 

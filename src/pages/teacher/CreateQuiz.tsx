@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Trash2, Save, HelpCircle, CheckCircle, GripVertical } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { useToast } from '../../context/ToastContext';
-import { createQuizApi } from '../../api/quizApi';
+import { createQuizApi, getQuizByIdApi, updateQuizApi } from '../../api/quizApi';
 import { getTeacherCoursesApi } from '../../api/teacherApi';
 
 interface QuestionForm {
@@ -18,6 +18,8 @@ interface QuestionForm {
 
 const CreateQuiz: React.FC = () => {
   const navigate = useNavigate();
+  const { id } = useParams<{ id: string }>();
+  const isEdit = Boolean(id);
   const { showToast } = useToast();
 
   const [title, setTitle] = useState('');
@@ -31,7 +33,36 @@ const CreateQuiz: React.FC = () => {
 
   useEffect(() => {
     loadCourses();
-  }, []);
+    if (id) {
+      loadQuizForEdit(id);
+    }
+  }, [id]);
+
+  const loadQuizForEdit = async (quizId: string) => {
+    try {
+      const res = await getQuizByIdApi(quizId);
+      const q = res?.data?.quiz ?? res?.quiz ?? res?.data;
+      if (!q) return;
+      setTitle(q.title || '');
+      setCourseId(q.courseId || q.course?.id || '');
+      setDuration(String(q.timeLimit ?? 30));
+      setPassingPercentage(String(q.passingScore ?? 60));
+      setMaxAttempts(String(q.maxAttempts ?? 3));
+      if (Array.isArray(q.questions)) {
+        setQuestions(
+          q.questions.map((item: any, idx: number) => ({
+            id: item.id || item._id || String(idx),
+            question: item.question || item.questionText || '',
+            options: Array.isArray(item.options) ? item.options : ['', '', '', ''],
+            correctAnswer: item.correctAnswer ?? 0,
+            marks: item.points ?? item.marks ?? 1,
+          }))
+        );
+      }
+    } catch {
+      showToast('Failed to load quiz details', 'error');
+    }
+  };
 
   // ─── TERA API LOGIC ───────────────────────────────────────────────────────
   const loadCourses = async () => {
@@ -59,7 +90,7 @@ const CreateQuiz: React.FC = () => {
         courseId,
         timeLimit: parseInt(duration) || 30,
         passingScore: parseInt(passingPercentage) || 60,
-        maxAttempts: parseInt(maxAttempts) || 3,
+        maxAttempts: Math.max(1, parseInt(maxAttempts) || 1),
         isPublished: true,
         questions: questions.map(q => ({
           questionText: q.question,
@@ -68,8 +99,13 @@ const CreateQuiz: React.FC = () => {
           points: q.marks,
         })),
       };
-      await createQuizApi(payload as any);
-      showToast('Quiz created successfully!', 'success');
+      if (isEdit && id) {
+        await updateQuizApi(id, payload as any);
+        showToast('Quiz updated successfully!', 'success');
+      } else {
+        await createQuizApi(payload as any);
+        showToast('Quiz created successfully!', 'success');
+      }
       navigate('/teacher/quizzes');
     } catch (error: any) {
       showToast(error?.response?.data?.message || 'Failed to create quiz', 'error');
@@ -90,7 +126,7 @@ const CreateQuiz: React.FC = () => {
         courseId,
         timeLimit: parseInt(duration) || 30,
         passingScore: parseInt(passingPercentage) || 60,
-        maxAttempts: parseInt(maxAttempts) || 3,
+        maxAttempts: Math.max(1, parseInt(maxAttempts) || 1),
         isPublished: false,
         questions: questions.map(q => ({
           questionText: q.question,
@@ -99,8 +135,13 @@ const CreateQuiz: React.FC = () => {
           points: q.marks,
         })),
       };
-      await createQuizApi(payload as any);
-      showToast('Quiz saved as draft', 'success');
+      if (isEdit && id) {
+        await updateQuizApi(id, payload as any);
+        showToast('Quiz updated as draft', 'success');
+      } else {
+        await createQuizApi(payload as any);
+        showToast('Quiz saved as draft', 'success');
+      }
       navigate('/teacher/quizzes');
     } catch (error: any) {
       showToast(error?.response?.data?.message || 'Failed to save draft', 'error');
@@ -208,7 +249,22 @@ const CreateQuiz: React.FC = () => {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <Input label="Passing %" type="number" placeholder="60" value={passingPercentage} onChange={(e) => setPassingPercentage(e.target.value)} />
-                <Input label="Max Attempts" type="number" placeholder="3" value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value)} />
+                <Input
+                  label="Max Attempts"
+                  type="number"
+                  min={1}
+                  placeholder="1"
+                  value={maxAttempts}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '') {
+                      setMaxAttempts('');
+                      return;
+                    }
+                    const num = parseInt(val, 10);
+                    setMaxAttempts(Number.isNaN(num) || num < 1 ? '1' : String(num));
+                  }}
+                />
               </div>
             </div>
           </Card>

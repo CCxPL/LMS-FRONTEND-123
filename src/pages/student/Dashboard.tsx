@@ -312,8 +312,18 @@ const StudentDashboard: React.FC = () => {
                         <Clock className="w-3 h-3" />
 
                         {deadline?.due ||
-                          deadline?.dueDate ||
-                          'N/A'}
+                          (deadline?.dueDate
+                            ? (() => {
+                                const d = new Date(deadline.dueDate);
+                                return Number.isNaN(d.getTime())
+                                  ? deadline.dueDate
+                                  : d.toLocaleDateString('en-IN', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    });
+                              })()
+                            : 'N/A')}
                       </span>
                     </div>
 

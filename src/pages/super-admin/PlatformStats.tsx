@@ -204,7 +204,7 @@ const PlatformStats: React.FC = () => {
             { label: 'Rejected', value: statsData.courses.rejected ?? 0, color: 'text-red-600', bg: 'bg-red-50' },
             { label: 'Archived', value: statsData.courses.archived ?? 0, color: 'text-gray-600', bg: 'bg-gray-50' },
           ].map((item, i) => (
-            <div key={i} className={`${item.bg} rounded-xl p-6 text-center`}>
+            <div key={i} className={`${item.bg} border border-gray-200 rounded-xl p-6 text-center`}>
               <p className={`text-3xl font-black ${item.color}`}>{formatNumber(item.value)}</p>
               <p className="text-sm text-gray-600 mt-1">{item.label}</p>
             </div>

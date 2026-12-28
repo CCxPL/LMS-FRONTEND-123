@@ -9,6 +9,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../context/ToastContext';
 import { getAdminTeachersApi, createTeacherByAdminApi } from '../../api/adminApi';
 import { csvCell } from '../../utils/userImport';
+import { sanitizePhoneInput } from '../../utils/phone';
 import { updateUserApi, deleteUserApi } from '../../api/userApi';
 
 const ManageTeachers: React.FC = () => {
@@ -401,7 +402,7 @@ const ManageTeachers: React.FC = () => {
           <Input label="Full Name" value={addFormData.name} onChange={(e) => setAddFormData({ ...addFormData, name: e.target.value })} required />
           <Input label="Email" type="email" value={addFormData.email} onChange={(e) => setAddFormData({ ...addFormData, email: e.target.value })} required />
           <Input label="Initial Password" type="password" autoComplete="new-password" minLength={12} helperText="At least 12 characters. Share privately with the teacher." value={addFormData.password} onChange={(e) => setAddFormData({ ...addFormData, password: e.target.value })} required />
-          <Input label="Phone" value={addFormData.phone} onChange={(e) => setAddFormData({ ...addFormData, phone: e.target.value })} />
+          <Input label="Phone" type="tel" value={addFormData.phone} onChange={(e) => setAddFormData({ ...addFormData, phone: sanitizePhoneInput(e.target.value) })} />
           <Input label="Specialization" value={addFormData.specialization} onChange={(e) => setAddFormData({ ...addFormData, specialization: e.target.value })} placeholder="e.g., Web Development" maxLength={150} />
           <Input label="Bio" value={addFormData.bio} maxLength={5000} onChange={(e) => setAddFormData({ ...addFormData, bio: e.target.value })} />
           <div className="flex gap-3 pt-4">
@@ -416,7 +417,7 @@ const ManageTeachers: React.FC = () => {
         <form onSubmit={handleEditTeacher} className="space-y-4">
           <Input label="Full Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required />
           <Input label="Email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required />
-          <Input label="Phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} />
+          <Input label="Phone" type="tel" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: sanitizePhoneInput(e.target.value) })} />
           <Input label="Specialization" value={formData.specialization} onChange={(e) => setFormData({ ...formData, specialization: e.target.value })} maxLength={150} />
           <Input label="Bio" value={formData.bio} maxLength={5000} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} />
           <div className="flex gap-3 pt-4">

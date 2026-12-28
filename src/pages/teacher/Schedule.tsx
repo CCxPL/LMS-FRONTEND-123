@@ -202,11 +202,11 @@ const TeacherSchedule: React.FC = () => {
       <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap items-center gap-6">
         <span className="text-sm font-medium text-gray-700">Legend:</span>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded bg-red-500" />
+          <div className="w-4 h-4 rounded bg-blue-400" />
           <span className="text-sm text-gray-600">Class</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded bg-blue-400" />
+          <div className="w-4 h-4 rounded bg-red-500" />
           <span className="text-sm text-gray-600">Test</span>
         </div>
         <div className="flex items-center gap-2">

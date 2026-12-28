@@ -222,7 +222,7 @@ const CourseEnroll: React.FC = () => {
               <div className="p-6">
                 <div className="flex items-end gap-2 mb-6">
                   <span className="text-3xl font-bold text-gray-900">
-                    {course.price ? `$${course.price}` : 'Free'}
+                    {course.price ? `₹${course.price}` : 'Free'}
                   </span>
                   {course.price && (
                     <span className="text-lg text-gray-400 line-through mb-1">

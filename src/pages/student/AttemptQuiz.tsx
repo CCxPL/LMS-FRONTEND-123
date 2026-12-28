@@ -75,6 +75,11 @@ const AttemptQuiz: React.FC = () => {
       }));
 
       const res = await attemptQuizApi(id!, { answers: answersPayload });
+      try {
+        localStorage.setItem(`quiz_answers_${id}`, JSON.stringify(answersPayload));
+      } catch {
+        // ignore storage errors
+      }
 
       const attempt = res.data?.attempt ?? res.data ?? {};
       const score = attempt.score ?? 0;

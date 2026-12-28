@@ -61,7 +61,7 @@ const Notifications: React.FC = () => {
                     }`}
                 >
                   {!isRead && (
-                    <span className="absolute top-4 right-4 w-2 h-2 bg-black rounded-full" />
+                    <span className="absolute top-4 right-4 w-1.5 h-1.5 bg-black rounded-full" />
                   )}
 
                   <div className="flex items-start gap-4">

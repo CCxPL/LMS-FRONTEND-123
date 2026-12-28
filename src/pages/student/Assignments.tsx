@@ -175,7 +175,7 @@ const StudentAssignments: React.FC = () => {
                     </td>
                     <td className="px-4 py-4 text-center">
                       <span className="text-sm text-gray-600 flex items-center justify-center gap-1">
-                        <Calendar className="w-3 h-3" /> {assignment.dueDate}
+                        <Calendar className="w-3 h-3" /> {assignment.dueDate ? new Date(assignment.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A'}
                       </span>
                     </td>
                     <td className="px-4 py-4 text-center">
@@ -249,7 +249,7 @@ const StudentAssignments: React.FC = () => {
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-gray-50 rounded-lg p-3 text-center">
                 <Calendar className="w-5 h-5 text-gray-500 mx-auto mb-1" />
-                <p className="font-bold text-gray-900">{viewAssignment.dueDate}</p>
+                <p className="font-bold text-gray-900">{viewAssignment.dueDate ? new Date(viewAssignment.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A'}</p>
                 <p className="text-xs text-gray-500">Due Date</p>
               </div>
               <div className="bg-gray-50 rounded-lg p-3 text-center">

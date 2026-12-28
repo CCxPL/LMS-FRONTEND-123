@@ -8,6 +8,7 @@ import Loader from '../../components/common/Loader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../context/ToastContext';
 import { csvCell } from '../../utils/userImport';
+import { sanitizePhoneInput } from '../../utils/phone';
 import { getAdminStudentsApi, createStudentByAdminApi } from '../../api/adminApi';
 import { updateUserApi, deleteUserApi } from '../../api/userApi';
 
@@ -451,7 +452,7 @@ const ManageStudents: React.FC = () => {
           <Input label="Full Name" value={addData.name} maxLength={100} onChange={e => setAddData({...addData,name:e.target.value})} required />
           <Input label="Email" type="email" value={addData.email} maxLength={150} onChange={e => setAddData({...addData,email:e.target.value})} required />
           <Input label="Initial Password" type="password" autoComplete="new-password" minLength={12} helperText="At least 12 characters. Share privately with the student." value={addData.password} onChange={e => setAddData({...addData,password:e.target.value})} required />
-          <Input label="Phone" value={addData.phone} maxLength={40} onChange={e => setAddData({...addData,phone:e.target.value})} />
+          <Input label="Phone" type="tel" value={addData.phone} onChange={e => setAddData({...addData,phone:sanitizePhoneInput(e.target.value)})} />
           <Input label="Grade" value={addData.grade} maxLength={30} onChange={e => setAddData({...addData,grade:e.target.value})} />
           <Button type="submit" fullWidth isLoading={saving}>Create Student</Button>
         </form>
@@ -466,7 +467,7 @@ const ManageStudents: React.FC = () => {
         <form onSubmit={handleEditStudent} className="space-y-4">
           <Input label="Full Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required />
           <Input label="Email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required />
-          <Input label="Phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} />
+          <Input label="Phone" type="tel" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: sanitizePhoneInput(e.target.value) })} />
           <Input label="Grade" maxLength={30} value={formData.grade} onChange={(e) => setFormData({ ...formData, grade: e.target.value })} placeholder="e.g., A, B+, C" />
           <div className="flex gap-3 pt-4">
             <Button type="submit" className="flex-1" isLoading={saving}>Save Changes</Button>

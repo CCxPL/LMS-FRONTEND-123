@@ -83,6 +83,25 @@
   color: #ffffff !important;
 }
 
+.dark .relative svg {
+  z-index: 10;
+}
+
+/* Unfilled vs Filled Stars in Dark Mode */
+.dark svg.text-gray-300,
+.dark svg.text-gray-200 {
+  color: #525252 !important;
+}
+
+.dark svg.fill-black,
+.dark svg.fill-gray-900,
+.dark svg.fill-yellow-400,
+.dark svg.fill-amber-400,
+.dark svg.fill-current {
+  fill: #ffffff !important;
+  color: #ffffff !important;
+}
+
 /* Borders ko White/Grey karo taaki Black pe Black na mix ho */
 .dark .border,
 .dark .border-gray-100,
@@ -91,10 +110,97 @@
   border-color: #333333 !important;
 }
 
+.dark .border-black {
+  border-color: #ffffff !important;
+}
+
+.dark .border-l-black {
+  border-left-color: #ffffff !important;
+}
+
+.dark .border-r {
+  border-right-color: #525252 !important;
+}
+
+.dark aside,
+.dark .ch-sidebar {
+  border-right: 1px solid #333333 !important;
+}
+
+/* Colored Icon Badges & Pastel Cards in Dark Mode (Monochrome) */
+.dark .bg-green-100,
+.dark .bg-emerald-100,
+.dark .bg-red-100,
+.dark .bg-yellow-100,
+.dark .bg-amber-100,
+.dark .bg-blue-100,
+.dark .bg-orange-100,
+.dark .bg-blue-50,
+.dark .bg-green-50,
+.dark .bg-emerald-50,
+.dark .bg-orange-50,
+.dark .bg-red-50,
+.dark .bg-yellow-50,
+.dark .bg-amber-50,
+.dark .bg-purple-50,
+.dark .bg-purple-100 {
+  background-color: #000000 !important;
+  border: 1px solid #333333 !important;
+}
+
 /* Inputs Placeholder Color */
 .dark input::placeholder,
 .dark textarea::placeholder {
   color: #888888 !important;
+}
+
+/* Prevent Browser Autofill White/Blue Background in Dark Mode */
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #000000 inset !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff !important;
+}
+
+/* Progress Bars in Dark Mode */
+.dark .rounded-full.bg-gray-100,
+.dark .rounded-full.bg-gray-200,
+.dark [role="progressbar"] {
+  background-color: #262626 !important;
+}
+
+.dark .rounded-full > .bg-black,
+.dark .rounded-full > .bg-gray-900,
+.dark .rounded-full > .bg-gray-800,
+.dark .rounded-t-sm.bg-black {
+  background-color: #ffffff !important;
+}
+
+/* Buttons in Dark Mode */
+.dark button.bg-black,
+.dark a.bg-black,
+.dark button.bg-gray-900,
+.dark a.bg-gray-900 {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+  border-color: #ffffff !important;
+}
+
+.dark button.bg-black svg,
+.dark a.bg-black svg,
+.dark button.bg-gray-900 svg,
+.dark a.bg-gray-900 svg {
+  color: #000000 !important;
+}
+
+.dark button.bg-gray-100,
+.dark button.bg-gray-200,
+.dark a.bg-gray-100,
+.dark a.bg-gray-200 {
+  background-color: #1a1a1a !important;
+  border: 1px solid #3f3f46 !important;
+  color: #ffffff !important;
 }
 
 /* =========================================

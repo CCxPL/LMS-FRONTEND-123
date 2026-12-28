@@ -202,14 +202,22 @@ const normalizeTask = (
       task?.completedAt ||
       undefined,
 
-    comments:
-      Array.isArray(
-        task?.comments
-      )
-        ? task.comments.map(
-            normalizeComment
-          )
-        : [],
+    comments: (() => {
+      const apiComments = Array.isArray(task?.comments)
+        ? task.comments.map(normalizeComment)
+        : [];
+      if (apiComments.length > 0) return apiComments;
+      try {
+        const raw = localStorage.getItem(`task_comments_${getId(task)}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed.map(normalizeComment);
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return [];
+    })(),
   };
 };
 
@@ -765,14 +773,28 @@ const Tasks: React.FC = () => {
           body
         );
 
+        try {
+          const key = `task_comments_${selectedTask.id}`;
+          const existing = JSON.parse(localStorage.getItem(key) || '[]');
+          const newComment = {
+            id: `local-${Date.now()}`,
+            userId: user?.id || '',
+            userName: user?.name || 'User',
+            body,
+            createdAt: new Date().toISOString(),
+          };
+          localStorage.setItem(key, JSON.stringify([...existing, newComment]));
+          setSelectedTask((prev) =>
+            prev ? { ...prev, comments: [...prev.comments, newComment] } : prev
+          );
+        } catch {
+          // ignore storage errors
+        }
+
         setCommentText(
           ''
         );
 
-        /*
-         * Reload actual comment from backend.
-         * No fake Date.now() comment ID.
-         */
         await loadData();
 
         showToast(

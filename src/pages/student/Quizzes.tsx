@@ -42,7 +42,32 @@ const StudentQuizzes: React.FC = () => {
         status: q.userAttempts > 0 ? 'completed' : 'not-started',
         obtainedMarks: q.lastScore ?? undefined,
         lastPercentage: q.lastPercentage ?? undefined,
-        questions: q.questions || [],
+        questions: (q.questions || []).map((question: any) => {
+          let storedAnswers: any[] = [];
+          try {
+            const raw = localStorage.getItem(`quiz_answers_${q._id}`);
+            if (raw) storedAnswers = JSON.parse(raw);
+          } catch {
+            // ignore storage errors
+          }
+          const attemptAns = (q.lastAttemptAnswers || []).find(
+            (a: any) => a.questionId === question.id || a.questionId === question._id
+          ) || storedAnswers.find(
+            (a: any) => a.questionId === question.id || a.questionId === question._id
+          );
+          const studentAnswer = attemptAns?.selectedAnswer ?? question.studentAnswer;
+          const isCorrect = attemptAns?.isCorrect !== undefined
+            ? Boolean(attemptAns.isCorrect)
+            : (studentAnswer !== undefined && studentAnswer !== -1
+              ? studentAnswer === question.correctAnswer
+              : Boolean(question.isCorrect));
+          return {
+            ...question,
+            marks: question.points ?? question.marks ?? 1,
+            studentAnswer,
+            isCorrect,
+          };
+        }),
       }));
       setQuizzes(data);
     } catch (error) {
@@ -257,14 +282,16 @@ const StudentQuizzes: React.FC = () => {
               </Card>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                <Card className="bg-gradient-to-br from-gray-50 to-gray-100 text-center py-8">
-                  <Trophy className={`w-16 h-16 mx-auto mb-4 ${viewQuiz.lastPercentage >= viewQuiz.passingPercentage ? 'text-gray-900' : 'text-gray-400'}`} />
-                  <p className="text-4xl font-bold text-gray-900">
+                <Card className="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900 text-center py-8">
+                  <Trophy className={`w-16 h-16 mx-auto mb-4 ${viewQuiz.lastPercentage >= viewQuiz.passingPercentage ? 'text-gray-900 dark:text-yellow-400' : 'text-gray-400 dark:text-gray-500'}`} />
+                  <p className="text-4xl font-bold text-gray-900 dark:text-white">
                     {viewQuiz.obtainedMarks}/{viewQuiz.totalMarks}
                   </p>
-                  <p className="text-2xl font-bold text-gray-700 mt-2">{viewQuiz.lastPercentage}%</p>
-                  <p className={`text-sm font-medium mt-3 ${viewQuiz.lastPercentage >= viewQuiz.passingPercentage ? 'text-green-600' : 'text-red-600'}`}>
-                    {viewQuiz.lastPercentage >= viewQuiz.passingPercentage ? '✓ Passed' : `✗ Need ${viewQuiz.passingPercentage}% to pass`}
+                  <p className="text-2xl font-bold text-gray-700 dark:text-gray-200 mt-2">{viewQuiz.lastPercentage}%</p>
+                  <p className={`text-sm font-medium mt-3 ${viewQuiz.lastPercentage >= viewQuiz.passingPercentage ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {viewQuiz.lastPercentage >= viewQuiz.passingPercentage
+                      ? '✓ Passed'
+                      : `✗ Need ${Math.max(0, viewQuiz.passingPercentage - viewQuiz.lastPercentage)}% more to pass`}
                   </p>
                 </Card>
 
@@ -319,7 +346,7 @@ const StudentQuizzes: React.FC = () => {
                         <div className="space-y-2 mb-4 pl-10">
                           {question.options && question.options.map((option: string, optIdx: number) => {
                             const isCorrectOption = optIdx === question.correctAnswer;
-                            const isStudentAnswer = option === question.studentAnswer;
+                            const isStudentAnswer = question.studentAnswer === optIdx || question.studentAnswer === option;
                             let bgColor = 'bg-white border-gray-200';
                             let borderColor = 'border';
                             let textColor = 'text-gray-700';
@@ -333,7 +360,8 @@ const StudentQuizzes: React.FC = () => {
                                 <p className={`text-sm ${textColor}`}>
                                   {String.fromCharCode(65 + optIdx)}. {option}
                                   {isCorrectOption && <span className="ml-2">✓</span>}
-                                  {isStudentAnswer && !isCorrect && <span className="ml-2">✗ (Your Answer)</span>}
+                                  {isStudentAnswer && !isCorrectOption && <span className="ml-2">✗</span>}
+                                  {isStudentAnswer && <span className="ml-2">(Your Answer)</span>}
                                 </p>
                               </div>
                             );

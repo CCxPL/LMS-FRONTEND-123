@@ -318,7 +318,7 @@ const CourseDetail: React.FC = () => {
                 {[
                   { label: 'Category', value: course.category },
                   { label: 'Level', value: course.level },
-                  { label: 'Price', value: course.price ? `$${course.price}` : 'Free' },
+                  { label: 'Price', value: course.price ? `₹${course.price}` : 'Free' },
                   { label: 'Total Videos', value: videos.length },
                 ].map((d, i) => (
                   <div key={i} className="p-3 bg-gray-50 rounded-lg">
@@ -535,7 +535,7 @@ const CourseDetail: React.FC = () => {
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Description</label>
             <textarea className="input-field min-h-[120px]" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
           </div>
-          <Input label="Price ($)" type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} />
+          <Input label="Price (₹)" type="number" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} />
           <Input label="Duration" placeholder="e.g., 24 hours" value={editDuration} onChange={(e) => setEditDuration(e.target.value)} />
           {course.thumbnail&&<img src={mediaUrl(course.thumbnail)} alt="Current thumbnail" className="h-24 rounded object-cover"/>}
           <label className="block text-sm">Replace thumbnail<input type="file" accept="image/jpeg,image/png,image/webp" className="block" onChange={e=>setEditThumbnail(e.target.files?.[0]||null)}/></label>
