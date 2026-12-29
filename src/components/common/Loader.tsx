@@ -19,8 +19,15 @@ const Loader: React.FC<LoaderProps> = ({
 
   const content = (
     <div className="flex flex-col items-center justify-center gap-4">
-      <div className={`${sizes[size]} border-gray-200 border-t-black rounded-full animate-spin`} />
-      {text && <p className="text-sm text-gray-500 font-medium">{text}</p>}
+      <div
+        className={`${sizes[size]} rounded-full animate-spin`}
+        style={{ borderColor: '#e5e7eb', borderTopColor: '#000000' }}
+      />
+      {text && (
+        <p className="text-sm font-medium" style={{ color: '#6b7280' }}>
+          {text}
+        </p>
+      )}
     </div>
   );
 

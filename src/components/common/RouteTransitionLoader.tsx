@@ -24,7 +24,7 @@ function LoaderOverlay({ pathname }: { pathname: string }) {
   if (!visible) return null;
 
   return createPortal(
-    <div role="status" aria-live="polite" className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-white" style={{ backgroundColor: '#ffffff' }}>
+    <div role="status" aria-live="polite" className="fixed inset-0 z-[9999] flex flex-col items-center justify-center" style={{ backgroundColor: '#ffffff' }}>
       <div className="relative flex max-w-full flex-col items-center px-4">
         {!imageFailed && <img src={`${import.meta.env.BASE_URL}coding-freak.gif`} alt="" onError={() => setImageFailed(true)} className="w-80 max-w-full h-64 object-contain mix-blend-multiply" />}
         <div className={`${imageFailed ? '' : '-mt-5'} w-56 max-w-full text-center`}>

@@ -227,10 +227,22 @@
   color: #6b7280 !important;
 }
 
-/* Auth input text - Always black */
+/* Auth input - Always light theme */
 .dark .auth-page-container input,
 .dark .auth-card input {
   color: #111827 !important;
+  background-color: #ffffff !important;
+  border-color: #d1d5db !important;
+}
+
+.dark .auth-page-container input:-webkit-autofill,
+.dark .auth-page-container input:-webkit-autofill:hover,
+.dark .auth-page-container input:-webkit-autofill:focus,
+.dark .auth-card input:-webkit-autofill,
+.dark .auth-card input:-webkit-autofill:hover,
+.dark .auth-card input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #111827 !important;
 }
 
 /* Auth placeholder - Always gray */
