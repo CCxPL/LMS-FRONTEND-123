@@ -14,7 +14,8 @@ import {
   Bell,
   Trophy,       // Leaderboard Icon
   Users,         // Discussion Icon
-  Calendar
+  Calendar,
+  Umbrella
 } from 'lucide-react';
 
 const sidebarItems = [
@@ -32,6 +33,7 @@ const sidebarItems = [
   { label: 'Messages', path: '/student/messages', icon: <MessageSquare className="w-5 h-5" /> },
   { label: 'Feedback', path: '/student/feedback', icon: <Star className="w-5 h-5" /> },
   { label: 'Certificates', path: '/student/certificates', icon: <Award className="w-5 h-5" /> },
+  { label: 'Leaves', path: '/student/leaves', icon: <Umbrella className="w-5 h-5" /> },
   { label: 'Notifications', path: '/student/notifications', icon: <Bell className="w-5 h-5" /> },
   { label: 'Progress', path: '/student/progress', icon: <BarChart3 className="w-5 h-5" /> },
 ];

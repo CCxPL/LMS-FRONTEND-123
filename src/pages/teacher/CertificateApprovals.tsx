@@ -28,7 +28,9 @@ const CertificateApprovals: React.FC = () => {
   const pendingRequests = requests.filter(
     r => r.status === 'pending' || (r.status === 'admin_approved' && !r.teacherApproved)
   );
-  const processedRequests = requests.filter(r => r.teacherApproved || r.teacherDenied);
+  const processedRequests = requests.filter(
+    r => r.teacherApproved || r.teacherDenied || (r.status as string) === 'approved' || r.status === 'uploaded' || r.status === 'denied'
+  );
 
   const handleApprove = (requestId: string) => {
     try {
@@ -201,7 +203,7 @@ const CertificateApprovals: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 flex items-center justify-center">
-                          {req.teacherApproved ? (
+                          {req.teacherApproved || (req.status as string) === 'approved' || req.status === 'uploaded' ? (
                             <CheckCircle className="w-5 h-5 text-green-600" />
                           ) : (
                             <XCircle className="w-5 h-5 text-red-600" />
@@ -212,8 +214,8 @@ const CertificateApprovals: React.FC = () => {
                             {req.studentName} - {req.courseName}
                           </p>
                           <p className="text-xs text-gray-500">
-                            {req.teacherApproved ? '✓ Approved' : '✗ Denied'} on{' '}
-                            {req.teacherActionDate && new Date(req.teacherActionDate).toLocaleDateString()}
+                            {req.teacherApproved || (req.status as string) === 'approved' || req.status === 'uploaded' ? '✓ Approved' : '✗ Denied'} on{' '}
+                            {(req.teacherActionDate || req.issueDate || req.requestDate) && new Date(req.teacherActionDate || req.issueDate || req.requestDate || '').toLocaleDateString()}
                           </p>
                         </div>
                       </div>

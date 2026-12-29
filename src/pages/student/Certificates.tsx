@@ -17,6 +17,7 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { getMyCertificatesApi } from '../../api/certificateApi';
+import { getAllMyCoursesApi } from '../../api/studentApi';
 
 const Certificates: React.FC = () => {
   const { user } = useAuth();
@@ -37,12 +38,16 @@ const Certificates: React.FC = () => {
 
   const loadCertificates = async () => {
     try {
-      const res = await getMyCertificatesApi();
-      const data = (res.data?.certificates || []).map((c: any) => ({
+      const [certRes, coursesRes] = await Promise.all([
+        getMyCertificatesApi(),
+        getAllMyCoursesApi().catch(() => ({ data: { courses: [] } })),
+      ]);
+
+      const issuedCerts = (certRes.data?.certificates || []).map((c: any) => ({
         id: c._id || c.id,
-        courseId:c.courseId,
-        bulkIssued:!!c.bulkIssued,
-        issuedAt:c.issuedAt,
+        courseId: c.courseId,
+        bulkIssued: !!c.bulkIssued,
+        issuedAt: c.issuedAt,
         courseName: c.course?.title || c.courseName || '',
         studentName: c.student?.name || user?.name || '',
         instructorName: c.course?.teacher?.name || c.instructorName || 'Instructor',
@@ -50,7 +55,35 @@ const Certificates: React.FC = () => {
         score: c.score ?? 0,
         issueDate: c.issueDate || c.issuedAt || new Date().toISOString(),
       }));
-      setCerts(data);
+
+      const issuedCourseIds = new Set(issuedCerts.map((c: any) => c.courseId));
+      const rawCourses = Array.isArray(coursesRes)
+        ? coursesRes
+        : (coursesRes as any)?.data?.courses || (coursesRes as any)?.courses || (coursesRes as any)?.data || [];
+      const completedCourses = (Array.isArray(rawCourses) ? rawCourses : [])
+        .filter((c: any) => {
+          const courseId = c.courseId || c.id || c._id;
+          const pct = c.progress ?? c.percentage ?? 0;
+          const isCompleted = pct >= 100 || c.status === 'completed';
+          return isCompleted && courseId && !issuedCourseIds.has(courseId);
+        })
+        .map((c: any) => {
+          const courseId = c.courseId || c.id || c._id;
+          return {
+            id: `completed-${courseId}`,
+            courseId,
+            bulkIssued: false,
+            issuedAt: null,
+            courseName: c.title || c.courseName || c.course?.title || 'Completed Course',
+            studentName: user?.name || '',
+            instructorName: c.teacher?.name || c.instructorName || 'Instructor',
+            grade: 'A',
+            score: 100,
+            issueDate: new Date().toISOString(),
+          };
+        });
+
+      setCerts([...issuedCerts, ...completedCourses]);
     } catch (error) {
       console.error('Failed to load certificates:', error);
     }

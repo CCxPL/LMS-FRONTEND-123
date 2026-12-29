@@ -1,10 +1,10 @@
 // src/pages/teacher/TeacherLeaves.tsx
 import React, { useEffect, useState, useMemo } from 'react';
-import { Umbrella, User, Calendar, Filter, Search, RefreshCw } from 'lucide-react';
+import { Umbrella, User, Calendar, Filter, Search, RefreshCw, CheckCircle, XCircle } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import CourseFilter from '../../components/calendar/CourseFilter';
 import Loader from '../../components/common/Loader';
-import { getAllLeavesApi } from '../../api/leaveApi';
+import { approveLeaveApi, getAllLeavesApi, rejectLeaveApi } from '../../api/leaveApi';
 
 const TeacherLeaves: React.FC = () => {
   const { showToast } = useToast();
@@ -14,17 +14,18 @@ const TeacherLeaves: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('approved');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
   useEffect(() => {
     loadLeaves();
-  }, []);
+  }, [statusFilter]);
 
   // ─── REAL API ─────────────────────────────────────────────────────────────
   const loadLeaves = async () => {
     try {
       const res = await getAllLeavesApi({ status: statusFilter !== 'all' ? statusFilter : undefined });
-      setLeaves(res.data?.leaves || []);
+      setLeaves(res.data?.data?.leaves || res.data?.leaves || []);
     } catch (error) {
       showToast('Failed to load leaves', 'error');
     } finally {
@@ -37,6 +38,33 @@ const TeacherLeaves: React.FC = () => {
     await loadLeaves();
     setIsRefreshing(false);
     showToast('Leaves refreshed', 'success');
+  };
+
+  const handleApprove = async (leaveId: string) => {
+    setProcessingId(leaveId);
+    try {
+      await approveLeaveApi(leaveId);
+      showToast('Leave approved', 'success');
+      await loadLeaves();
+    } catch {
+      showToast('Failed to approve leave', 'error');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleReject = async (leaveId: string) => {
+    const reason = window.prompt('Enter rejection reason (optional):') ?? '';
+    setProcessingId(leaveId);
+    try {
+      await rejectLeaveApi(leaveId, reason.trim() || 'Rejected by teacher');
+      showToast('Leave rejected', 'info');
+      await loadLeaves();
+    } catch {
+      showToast('Failed to reject leave', 'error');
+    } finally {
+      setProcessingId(null);
+    }
   };
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -54,7 +82,17 @@ const TeacherLeaves: React.FC = () => {
     return filtered;
   }, [leaves, searchTerm]);
 
-  const totalDays = filteredLeaves.reduce((sum, leave) => sum + (leave.days?.length || 0), 0);
+  const getLeaveDaysCount = (leave: any) => {
+    if (Array.isArray(leave.days) && leave.days.length > 0) return leave.days.length;
+    const start = new Date(leave.startDate || leave.start);
+    const end = new Date(leave.endDate || leave.end);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
+    const startDay = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+    const endDay = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+    return Math.max(1, Math.round((endDay - startDay) / 86400000) + 1);
+  };
+
+  const totalDays = filteredLeaves.reduce((sum, leave) => sum + getLeaveDaysCount(leave), 0);
   const currentMonth = new Date().getMonth();
   const thisMonthLeaves = filteredLeaves.filter(leave =>
     new Date(leave.startDate || leave.start).getMonth() === currentMonth
@@ -216,6 +254,7 @@ const TeacherLeaves: React.FC = () => {
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Days</th>
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
                   <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Applied</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -247,7 +286,7 @@ const TeacherLeaves: React.FC = () => {
                     </td>
                     <td className="px-6 py-4">
                       <span className="px-2 py-1 bg-orange-100 text-orange-700 rounded text-xs font-bold">
-                        {leave.days?.length || 0} working days
+                        {getLeaveDaysCount(leave)} {getLeaveDaysCount(leave) === 1 ? 'day' : 'days'}
                       </span>
                     </td>
                     <td className="px-6 py-4">
@@ -257,6 +296,30 @@ const TeacherLeaves: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-500">
                       {new Date(leave.appliedAt || leave.createdAt).toLocaleDateString('en-GB')}
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      {leave.status === 'pending' ? (
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            onClick={() => handleApprove(leave.id)}
+                            disabled={processingId === leave.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-green-700 bg-green-100 hover:bg-green-200 rounded-lg disabled:opacity-50"
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" />
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => handleReject(leave.id)}
+                            disabled={processingId === leave.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-100 hover:bg-red-200 rounded-lg disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

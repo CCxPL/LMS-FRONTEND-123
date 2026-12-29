@@ -326,16 +326,16 @@ const CourseView: React.FC = () => {
             >
               <div className="shrink-0">
                 {l.completed ? (
-                  <CheckCircle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-white dark:!text-black' : 'text-gray-700'}`} />
+                  <CheckCircle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-white' : 'text-gray-700 dark:text-gray-300'}`} />
                 ) : (
-                  <Circle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-gray-400' : 'text-gray-300'}`} />
+                  <Circle className={`w-5 h-5 ${activeLessonId === l.id ? 'text-gray-200' : 'text-gray-500'}`} />
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <p className={`text-sm font-medium truncate ${activeLessonId === l.id ? 'text-white dark:!text-black' : 'text-gray-900 dark:text-gray-100'}`}>
+                <p className="text-sm font-medium truncate !text-slate-500">
                   {i + 1}. {l.moduleName ? `${l.moduleName} — ` : ''}{l.title}
                 </p>
-                <span className={`text-xs flex items-center gap-1 mt-1 ${activeLessonId === l.id ? 'text-gray-400 dark:text-gray-300' : 'text-gray-500 dark:text-gray-400'}`}>
+                <span className={`text-xs flex items-center gap-1 mt-1 ${activeLessonId === l.id ? 'text-gray-200 dark:text-gray-300' : 'text-gray-600 dark:text-gray-400'}`}>
                   {l.type === 'video' ? <Play className="w-3 h-3" /> : <FileText className="w-3 h-3" />}
                   {l.duration}
                 </span>

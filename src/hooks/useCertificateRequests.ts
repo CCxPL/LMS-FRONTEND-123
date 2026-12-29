@@ -4,8 +4,7 @@ import { certificateService } from '../services/certificateService';
 
 export function useCertificateRequests(userId: string, role: 'student' | 'teacher' | 'admin') {
   const [requests, setRequests] = useState<CertificateRequest[]>([]);
-  const [notifications] = useState<CertificateNotification[]>([]);
-  const [unreadCount] = useState(0);
+  const [readIds, setReadIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -88,8 +87,21 @@ export function useCertificateRequests(userId: string, role: 'student' | 'teache
     [refresh]
   );
 
-  const markNotifRead = useCallback((_notifId: string) => {
-    // Backend notifications handle hoti hain — socket se aati hain
+  const notifications: CertificateNotification[] = requests
+    .filter((r) => r.status === 'pending' || (r.status === 'admin_approved' && !r.teacherApproved))
+    .map((r) => ({
+      id: r.id,
+      type: 'certificate_request',
+      title: 'New Certificate Request',
+      message: `${r.studentName} requested a certificate for ${r.courseName}`,
+      read: readIds.includes(r.id),
+      createdAt: r.requestDate || r.issueDate || new Date().toISOString(),
+    })) as unknown as CertificateNotification[];
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const markNotifRead = useCallback((notifId: string) => {
+    setReadIds((prev) => (prev.includes(notifId) ? prev : [...prev, notifId]));
   }, []);
 
   return {

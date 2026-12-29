@@ -29,14 +29,26 @@ const StudentAttendanceReport: React.FC = () => {
     try {
       const isTeacher = user?.role === 'teacher';
 
-      const [attendanceRes, coursesRes] = await Promise.all([
-        filters.courseId
-          ? getCourseAttendanceApi(filters.courseId)
-          : Promise.resolve({ data: { attendance: [] } }),
-        isTeacher ? getTeacherCoursesApi() : getAllCoursesApi({ limit: 100 }),
-      ]);
+      const coursesRes = isTeacher
+        ? await getTeacherCoursesApi()
+        : await getAllCoursesApi({ limit: 100 });
 
-      const rawAttendance = attendanceRes.data?.attendance || [];
+      const rawCourses = coursesRes.data?.courses || [];
+      setCourses(rawCourses.map((c: any) => ({ id: c.id || c._id, name: c.title })));
+
+      let rawAttendance: any[] = [];
+      if (filters.courseId) {
+        const attendanceRes = await getCourseAttendanceApi(filters.courseId);
+        rawAttendance = attendanceRes.data?.attendance || [];
+      } else if (rawCourses.length > 0) {
+        const attendanceResponses = await Promise.all(
+          rawCourses.map((c: any) =>
+            getCourseAttendanceApi(c.id || c._id).catch(() => ({ data: { attendance: [] } }))
+          )
+        );
+        rawAttendance = attendanceResponses.flatMap(res => res.data?.attendance || []);
+      }
+
       const mapped = rawAttendance.map((a: any) => ({
         id: a._id,
         studentId: a.studentId || a.userId || '',
@@ -58,9 +70,6 @@ const StudentAttendanceReport: React.FC = () => {
       }));
 
       setAttendanceRecords(mapped);
-
-      const rawCourses = coursesRes.data?.courses || [];
-      setCourses(rawCourses.map((c: any) => ({ id: c.id || c._id, name: c.title })));
     } catch (error) {
       console.error('Failed to load attendance:', error);
     } finally {

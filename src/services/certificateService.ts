@@ -13,12 +13,12 @@ export const certificateService = {
 
   getTeacherRequests: async () => {
     const res = await axiosInstance.get('/certificates/teacher-requests');
-    return res.data?.data?.requests || [];
+    return res.data?.data?.requests || res.data?.requests || [];
   },
 
   getAdminRequests: async () => {
     const res = await axiosInstance.get('/certificates/admin-requests');
-    return res.data?.data?.requests || [];
+    return res.data?.data?.requests || res.data?.requests || [];
   },
 
   teacherApprove: async (id: string) => {

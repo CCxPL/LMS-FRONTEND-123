@@ -62,6 +62,7 @@ import StudentQuizzes from '../pages/student/Quizzes';
 import AttemptQuiz from '../pages/student/AttemptQuiz';
 import GiveFeedback from '../pages/student/GiveFeedback';
 import Certificates from '../pages/student/Certificates';
+import StudentLeaves from '../pages/student/StudentLeaves';
 import Progress from '../pages/student/Progress';
 import LeaderboardPage from '../pages/student/LeaderboardPage';
 import DiscussionPage from '../pages/student/DiscussionPage';
@@ -202,6 +203,7 @@ const AppRoutes: React.FC = () => {
         <Route path="leaderboard" element={<LeaderboardPage />} />
         <Route path="discussion" element={<DiscussionPage />} />
         <Route path="certificates" element={<Certificates />} />
+        <Route path="leaves" element={<StudentLeaves />} />
         <Route path="progress" element={<Progress />} />
         <Route path="schedule" element={<StudentSchedule />} />
       </Route>

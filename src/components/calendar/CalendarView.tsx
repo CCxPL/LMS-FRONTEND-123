@@ -164,7 +164,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           <div className="grid grid-cols-7 gap-1">
-            {calendarDays.map(day => {
+            {calendarDays.map((day: Date) => {
               const dayEvents = getEventsForDate(day);
               const isToday = isSameDay(day, new Date());
               const isCurrentMonth = isSameMonth(day, currentDate);
